@@ -1,0 +1,785 @@
+class Juego extends Phaser.Scene {
+  constructor() { super('Juego'); }
+
+  // d.guardada = datos de una partida para retomar
+  create(d) {
+    d = d || {};
+    const g = d.guardada;
+    if (g) d = { clase: g.clase, dificultad: g.dificultad, infinito: g.infinito };
+    this.eleccion = { clase: d.clase || Progreso.clase, dificultad: d.dificultad ?? Progreso.dificultad, infinito: d.infinito ?? Progreso.infinito };
+    [this.W, this.H] = Pantalla.poner(this);
+    const { W, H } = this;
+    this.p = g ? Partida.importar(g) : new Partida(this.eleccion.clase, this.eleccion.dificultad, this.eleccion.infinito);
+    this.novedades = []; this.vencido = null; this.zona = null; this.lentos = 0;
+    this.libres = {};   // imágenes que se reutilizan, para no trabar celulares modestos
+    for (const l of ['balas', 'balasEnemigas', 'enemigos', 'piezas', 'rayosActivos', 'numeros', 'minas', 'minasEnemigas', 'cofres', 'chispazos', 'regresos', 'aliados', 'pendientes', 'agujeros']) this[l] = [];
+
+    this.crearFondo();
+    this.avisos = this.add.graphics().setDepth(1);
+    this.trazos = this.add.graphics().setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
+    this.barras = this.add.graphics().setDepth(12);
+    this.crearParticulas();
+
+    this.halo = Arte.imagen(this, 0, 0, 'brillo').setDepth(4).setBlendMode(1).setTint(this.p.clase.color);
+    this.fuegos = [-7, 7].map(x => Arte.imagen(this, 0, 0, 'chispa').setDepth(4).setBlendMode(1).setOrigin(0.12, 0.5).setRotation(Math.PI / 2).setTint(this.p.clase.color).setData('x', x));
+    this.nave = Arte.imagen(this, W / 2, H - 260, 'nave_' + this.p.clase.id).setDepth(5);
+    this.armas = this.p.lugares.map(l => Arte.imagen(this, 0, 0, 't_basica', 0.5).setDepth(6).setRotation((l.angulo - 90) * Math.PI / 180));
+    this.burbuja = Arte.imagen(this, 0, 0, 'onda', 0.34).setDepth(7).setBlendMode(1).setTint(0x6fc8ff).setVisible(false);
+    this.destino = { x: this.nave.x, y: this.nave.y }; this.vel = 0; this.inclina = 0;
+    this.caida = false; this.invulnerable = 0; this.pausado = false; this.dedo = null;
+    this.calor = 0; this.doble = 0; this.quieta = 0; this.cuentaTesla = 0; this.cuentaMisil = 0; this.relojAgujero = 5;
+    this.satelites = []; this.giroSat = 0;
+
+    this.crearControles();
+    this.crearInterfaz();
+    if (g && g.donde === 'tienda') { this.estado = 'tienda'; this.vestirNave(); this.cambiarZona(this.p.oleada); this.refrescar(); this.irATienda(g.extra); }
+    else this.empezarOleada();
+    this.cameras.main.fadeIn(300, 7, 10, 22);
+  }
+
+  // ---------- Oleadas ----------
+  empezarOleada() {
+    const p = this.p;
+    Progreso.guardarPartida(p, 'pelea');       // si salís en medio de la oleada, volvés a su comienzo
+    const o = this.ola = Oleadas.crear(p);
+    this.estado = 'pelea';           // pelea → cierre → tienda → pelea … ; botin y fin al vencer al jefe
+    this.queda = o.dura; this.pasado = 0; this.proximo = o.final ? 4.5 : 0.8;
+    this.recargas = p.lugares.map((_, i) => 0.2 + i * 0.1); this.escudos = p.lugares.map(() => 0);
+    this.dedo = null; this.quieta = 0; this.ubicarNave();
+    p.hp = p.hpMax; p.curando = 0; this.refrescar();     // cada oleada empieza con todo el HP, la nave y sus drones
+    this.vestirNave(); this.repararAliados(); this.cambiarZona(o.n);
+    this.tOleada.setText(T('Oleada {0}', o.n) + (p.infinito ? ' ∞' : ''));
+    Sonido.atenuar(false); Sonido.musica(o.final ? 'jefe' : o.n > 10 ? 'pelea2' : 'pelea');
+    if (o.final) this.llegaGrande(o.jefe, 'jefes', 1); else this.cartel(T('Oleada {0}', o.n), null, o.capitan || o.mini ? T('Viene un {0}', [o.mini && T('mini jefe'), o.capitan && T('capitán')].filter(x => x).join(T(' y un '))) : '');
+    this.refrescar();
+  }
+
+  ubicarNave() {   // cada oleada arranca en el centro, abajo, con los drones alrededor
+    const x = this.W / 2, y = this.H - 260;
+    this.nave.setPosition(x, y); this.destino.x = x; this.destino.y = y; this.inclina = 0;
+    for (const a of this.aliados) { const q = Math.random() * 6.28; a.x = x + Math.cos(q) * 70; a.y = y + Math.sin(q) * 50; a.vx = a.vy = 0; }
+  }
+
+  llegaGrande(id, grupo, escala) {
+    const e = this.crearEnemigo(id, this.W / 2, -150 * escala, grupo, escala);
+    this.cartel(e.cfg.nombre, '#ff8fab', grupo === 'capitanes' ? 'Capitán' : escala < 1 ? 'Mini jefe' : 'Jefe final');
+    Sonido.tocar('alarma'); Sonido.musica('jefe'); this.temblar(0.004, 500);
+  }
+
+  cerrarOleada() {   // desaparecen los enemigos y quedan unos segundos para juntar piezas
+    this.estado = 'cierre'; this.queda = 2.8;
+    this.limpiarCampo();
+    this.cartel('¡Oleada superada!', '#8df07a'); Sonido.tocar('oleada'); Sonido.musica(this.p.oleada > 10 ? 'pelea2' : 'pelea');
+  }
+  limpiarCampo() {
+    for (const e of this.enemigos) if (!e.muerto) { this.explosion(e.x, e.y, e.radio * 1.2); e.muerto = true; }
+    this.compactar();
+    for (const l of [this.balasEnemigas, this.minasEnemigas, this.minas]) while (l.length) this.guardar(l, 0);
+    for (const l of [this.rayosActivos, this.regresos, this.pendientes, this.agujeros]) l.length = 0;
+  }
+
+  abrirTienda() {
+    const p = this.p;
+    this.estado = 'tienda'; this.dedo = null;
+    while (this.piezas.length) this.guardar(this.piezas, 0);
+    while (this.balas.length) this.guardar(this.balas, 0);
+    const extra = Math.max(0, p.total.cosecha) + (p.tiene('banco') ? Math.min(20, Math.floor(p.piezas * 0.1)) * p.tiene('banco') : 0);
+    p.piezas += extra; p.juntadas += extra; p.recalcularPiezas();
+    while (this.cofres.length) { p.cofres.push(1); this.guardar(this.cofres, 0); }   // la caja que quedó sin agarrar no se pierde
+    Progreso.anotarInfinito(p); Progreso.guardar();
+    p.hp = p.hpMax;
+    p.abrirTienda();
+    this.irATienda();
+  }
+  irATienda(extra) { this.scene.pause(); this.scene.launch('Tienda', { juego: this, extra }); }
+  siguienteOleada() { this.p.oleada++; this.scene.resume(); this.empezarOleada(); }
+
+  vestirNave() {
+    const p = this.p;
+    p.torretas.forEach((t, i) => { this.armas[i].setVisible(!!t); if (t) Arte.cambiar(this.armas[i], 't_' + t.tipo, 0.48 + t.nivel * 0.03); });
+    while (this.satelites.length > p.tiene('satelite')) this.satelites.pop().destroy();
+    while (this.satelites.length < p.tiene('satelite')) this.satelites.push(Arte.imagen(this, 0, 0, 'satelite').setDepth(7));
+  }
+
+  // ---------- Controles ----------
+  crearControles() {
+    this.teclas = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT');
+    this.input.keyboard.on('keydown-ESC', () => this.pausar());
+    this.input.keyboard.on('keydown-P', () => this.pausar());
+
+    this.input.on('pointerdown', (p, encima) => {
+      if (this.pausado || this.estado === 'fin' || encima.length || this.dedo) return;
+      this.dedo = { id: p.id, x: p.worldX, y: p.worldY };
+    });
+    this.input.on('pointermove', p => {
+      const d = this.dedo;
+      if (!d || p.id !== d.id || this.pausado) return;
+      if (!p.isDown) { this.dedo = null; return; }
+      this.irA(this.destino.x + (p.worldX - d.x) * CFG.nave.arrastre, this.destino.y + (p.worldY - d.y) * CFG.nave.arrastre);
+      d.x = p.worldX; d.y = p.worldY;
+    });
+    const soltar = p => { if (this.dedo && p.id === this.dedo.id) this.dedo = null; };
+    this.input.on('pointerup', soltar).on('pointerupoutside', soltar);
+
+    // Se pausa al girar mal el celular o al salir de la app.
+    const revisar = () => { if (Pantalla.revisarGiro()) this.pausar(true); };
+    const oculto = () => { if (document.hidden) this.pausar(true); };
+    revisar();
+    window.addEventListener('resize', revisar);
+    document.addEventListener('visibilitychange', oculto);
+    this.events.once('shutdown', () => { window.removeEventListener('resize', revisar); document.removeEventListener('visibilitychange', oculto); });
+  }
+  irA(x, y) {
+    this.destino.x = Phaser.Math.Clamp(x, 34, this.W - 34);
+    this.destino.y = Phaser.Math.Clamp(y, 34, this.H - 50);
+  }
+
+  moverNave(s) {
+    const k = this.teclas, n = this.nave, d = this.destino, p = this.p, tope = p.velocidad;
+    const dx = (k.D.isDown || k.RIGHT.isDown) - (k.A.isDown || k.LEFT.isDown), dy = (k.S.isDown || k.DOWN.isDown) - (k.W.isDown || k.UP.isDown);
+    if (dx || dy) { const v = tope * 0.77 * s / Math.hypot(dx, dy); this.irA(n.x + dx * v, n.y + dy * v); }
+    const fx = d.x - n.x, fy = d.y - n.y, parte = Math.min(1, tope * s / (Math.hypot(fx, fy) || 1));
+    n.x += fx * parte; n.y += fy * parte;
+    const vx = fx * parte / s; this.quieta = Math.hypot(fx, fy) * parte < 0.6 ? this.quieta + s : 0;
+    this.inclina += (Phaser.Math.Clamp(vx / 900, -1, 1) - this.inclina) * Math.min(1, 10 * s);
+    this.invulnerable -= s;
+    n.alpha = this.invulnerable > 0 ? (Math.floor(this.invulnerable * 14) % 2 ? 0.35 : 0.9) : 1;
+    n.setScale(0.5 * (1 - Math.abs(this.inclina) * 0.14), 0.5);     // se ladea al ir de costado
+    const cubre = 1 - Math.abs(this.inclina) * 0.14;
+    for (const f of this.fuegos) { f.setPosition(n.x + f.getData('x') * cubre, n.y + 21).setAlpha(n.alpha); f.setScale(0.5 + Math.random() * 0.22 + Math.max(0, -fy * parte / s / 1800), 0.75); }
+    this.halo.setPosition(n.x, n.y + 6).setScale(1.05 + Math.sin(this.time.now / 180) * 0.05).setAlpha(this.doble > 0 ? 0.85 : 0.3 + this.calor * 0.5);
+    p.lugares.forEach((l, i) => { const a = this.armas[i]; a.x = n.x + l.x * cubre; a.y = n.y + l.y; a.alpha = n.alpha; });
+    this.burbuja.setPosition(n.x, n.y).setVisible(this.escudoListo() >= 0).setAlpha(0.55 + Math.sin(this.time.now / 200) * 0.2);
+  }
+
+  // ---------- Interfaz ----------
+  crearInterfaz() {
+    const W = this.W, capa = 21, f = o => o.setDepth(capa);
+    UI.barra(this, 18, 18, 240, 36, CFG.color.vida, capa, 'bHP'); UI.barra(this, 18, 60, 240, 22, CFG.color.expBarra, capa, 'bExp');
+    this.tHP = f(texto(this, 138, 36, '', 24, '#ffffff', '800').setStroke('#0a0e1a', 5));
+    this.tNivel = f(texto(this, 138, 71, '', 17, '#ffffff', '800').setStroke('#0a0e1a', 5));
+    f(Arte.imagen(this, 38, 112, 'pieza', 0.95));
+    this.tPiezas = f(titulo(this, 64, 113, '', 30, CFG.color.oro).setOrigin(0, 0.5));
+    this.tOleada = f(texto(this, W / 2 + 20, 32, '', 26, '#dfe8ff', '800').setStroke('#0a0e1a', 6));
+    this.tReloj = f(titulo(this, W / 2 + 20, 76, '', 52));
+    f(UI.caja(this, W - 52, 52, 74, 74, { color: CFG.color.panel, alfa: 0.92, accion: () => this.pausar() }));
+    f(this.add.rectangle(W - 61, 52, 8, 28, 0xffffff)); f(this.add.rectangle(W - 43, 52, 8, 28, 0xffffff));
+    this.tPendientes = f(texto(this, W - 20, 112, '', 24, '#8df07a', '800').setOrigin(1, 0.5).setStroke('#0a0e1a', 5));   // niveles e items por elegir al terminar la oleada
+    this.tGrandes = [0, 1].map(i => f(texto(this, W / 2, 140 + i * 48, '', 20, '#ffd0dc', '800').setStroke('#0a0e1a', 5)));
+    this.tCartel = f(titulo(this, W / 2, this.H * 0.38, '', 60)).setAlpha(0);
+    this.tCartel2 = f(texto(this, W / 2, this.H * 0.38 + 56, '', 28, '#ffd84a', '800').setStroke('#0a0e1a', 6)).setAlpha(0);
+
+    const t = f(texto(this, W / 2, this.H - 130, Pantalla.tactil ? 'Deslizá el dedo para moverte' : 'WASD, flechas o arrastrá el mouse', 27, CFG.color.suave).setStroke('#0a0e1a', 5));
+    this.tweens.add({ targets: t, alpha: 0, delay: 3500, duration: 500 });
+  }
+
+  // Naves que se abren por lo logrado en la partida.
+  revisarLogros() {
+    for (const c of Progreso.revisar(this.p)) { this.novedades.push(T('Nave nueva: {0}', c.nombre)); this.cartel('¡Nave nueva!', '#ffd84a', c.nombre); Sonido.tocar('caja'); }
+  }
+
+  refrescar() {   // se llama solo cuando algo cambia
+    this.revisarLogros();
+    const p = this.p;
+    this.bHP.poner(p.hp / p.hpMax); this.bExp.poner(p.exp / p.expSiguiente);
+    this.tHP.setText(`${Math.max(0, p.hp)} / ${p.hpMax}`);
+    this.tNivel.setText(T('NV. {0}', p.nivel));
+    this.tPiezas.setText(String(p.piezas));
+    this.tPendientes.setText([p.porElegir ? '▲ ' + p.porElegir : '', p.cofres.length ? T('Caja {0}', p.cofres.length) : ''].filter(x => x).join('   '));
+  }
+
+  // ---------- Cuadro a cuadro ----------
+  update(t, ms) {
+    if (this.pausado || this.estado === 'tienda') return;
+    const s = Math.min(ms, 50) / 1000;
+    this.moverFondo(s);
+    if (this.estado === 'fin') { this.moverEfectos(s); this.moverNumeros(s); return; }
+    this.vigilarFluidez(ms);
+    const p = this.p;
+    p.tiempo += s;
+    if (p.regenerar(s)) this.refrescar();
+    this.avisos.clear(); this.barras.clear();
+    this.moverNave(s);
+    if (this.estado === 'pelea') { this.reglas(s); this.disparar(s); this.aparecer(s); }
+    this.moverEnemigos(s);
+    this.moverAliados(s);
+    this.moverBalas(s);
+    this.moverRayos(s);
+    this.moverRegresos(s);
+    this.moverMinas(s);
+    this.moverCofres(s);
+    this.moverPiezas(s);
+    this.moverEspeciales(s);
+    this.compactar();
+    this.moverEfectos(s);
+    this.moverNumeros(s);
+    if (this.vencido) this.soltarBotinFinal();
+    if (this.estado === 'fin') return;
+
+    // Barras de los jefes
+    const g = this.barras, grandes = this.enemigos.filter(e => e.grande);
+    for (let i = 0; i < 2; i++) {
+      const e = grandes[i], y = 154 + i * 48, w = this.W - 240, n = e ? T(e.cfg.nombre) : '';
+      if (this.tGrandes[i].text !== n) this.tGrandes[i].setText(n);
+      if (e) g.fillStyle(0x05070f, 0.85).fillRoundedRect(118, y, w + 4, 20, 8).fillStyle(e.furioso ? 0xff5a3a : 0xe0407a).fillRoundedRect(120, y + 2, Math.max(8, w * e.hp / e.hpMax), 16, 6).fillStyle(0xffffff, 0.28).fillRoundedRect(122, y + 4, Math.max(4, w * e.hp / e.hpMax - 4), 5, 2);
+    }
+    if (this.estado === 'cierre' || (this.estado === 'pelea' && !this.ola.final)) this.queda -= s;
+    const reloj = this.estado !== 'pelea' || this.ola.final ? '' : String(Math.max(0, Math.ceil(this.queda)));
+    if (this.tReloj.text !== reloj) { this.tReloj.setText(reloj).setColor(this.queda < 6 ? '#ffd84a' : '#ffffff'); }
+    if (this.queda <= 0 && !this.ola.final) { if (this.estado === 'cierre') this.abrirTienda(); else this.cerrarOleada(); }
+    else if (this.estado === 'cierre' && this.queda <= 0) this.abrirTienda();
+  }
+
+  // Mecánicas propias de las naves y de algunos items
+  reglas(s) {
+    const p = this.p, c = p.clase;
+    this.calor = p.regla === 'calentando' ? Math.min(1, this.calor + c.sube / c.tope * s) : 0;
+    this.doble = Math.max(0, this.doble - s);
+    if (p.tiene('agujero')) {
+      this.relojAgujero -= s;
+      if (this.relojAgujero <= 0) {
+        this.relojAgujero = 9 / p.tiene('agujero');
+        const l = this.enemigos.filter(e => !e.muerto && !e.grande && e.dentro);
+        if (l.length) { const e = Phaser.Utils.Array.GetRandom(l); this.agujeros.push({ x: e.x, y: e.y, vida: 2.4, pega: 0 }); Sonido.tocar('agujero'); }
+      }
+    }
+    // Satélites que cortan lo que tocan
+    this.giroSat += 3.4 * s;
+    this.satelites.forEach((o, i) => {
+      const a = this.giroSat + i * Math.PI * 2 / this.satelites.length; o.setPosition(this.nave.x + Math.cos(a) * 92, this.nave.y + Math.sin(a) * 92); o.rotation += 9 * s;
+      for (const e of this.enemigos) if (!e.muerto && !e.intangible && (e.corte || 0) <= this.p.tiempo && Math.hypot(e.x - o.x, e.y - o.y) < e.radio + 18) { e.corte = this.p.tiempo + 0.35; this.danar(e, this.danoEfecto('satelite'), {}); this.chispas(o.x, o.y, 4, 0x9fd8ff); }
+    });
+  }
+  danoEfecto(k) { return CFG.efectos[k] * this.p.poder * (1 + 0.12 * (Math.min(this.p.oleada, 30) - 1)); }
+  get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? 0.4 * p.tiene('furia') : 0); }
+  get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + 0.35 * p.tiene('ancla') : 1); }
+
+  // ---------- Torretas ----------
+  disparar(s) {
+    const p = this.p, mc = this.multCadencia, md = this.multDano;
+    p.torretas.forEach((t, i) => {
+      if (!t) return;
+      const c = CFG.torretas[t.tipo], l = p.lugares[i], x = this.nave.x + l.x, y = this.nave.y + l.y;
+      if (c.escudo) { if (this.escudos[i] > 0) this.escudos[i] -= s; return; }
+      if (!c.cada) return;
+      this.recargas[i] -= s * mc;
+      const blanco = c.giro || c.apunta ? this.masCercano(x, y) : null;
+      let a = (l.angulo - 90) * Math.PI / 180;
+      if (c.apunta && blanco) { a = Math.atan2(blanco.y - y, blanco.x - x); this.armas[i].rotation = a; }
+      if (this.recargas[i] > 0 || ((c.giro || c.apunta) && !blanco)) return;
+      if (c.invoca) { if (this.lanzarAliado(t, i)) { Sonido.tocar('d_lanzar'); this.recargas[i] = p.cadaDe(t); } else this.recargas[i] = 0.25; return; }
+      this.recargas[i] = p.cadaDe(t);
+
+      Sonido.tocar('d_' + t.tipo);
+      if (c.mina) {
+        const m = this.sacar('b_minas', this.nave.x, this.nave.y + 34, 2);
+        m.vida = 9; m.dano = p.danoDe(t) * md; m.radio = c.explota * p.tamano; this.minas.push(m);
+        return;
+      }
+      this.brillo('destello', x + Math.cos(a) * 17, y + Math.sin(a) * 17, { de: 0.2, a: t.tipo === 'pesada' || t.tipo === 'misil' ? 0.6 : 0.36, dura: 0.07, color: c.color });
+      const n = c.balas || 1, veces = p.tiene('espejo') && Math.random() < 0.15 * p.tiene('espejo') ? 2 : 1;
+      for (let v = 0; v < veces; v++) for (let k = 0; k < n; k++) {
+        const ang = a + (n > 1 ? (k / (n - 1) - 0.5) * c.abre * Math.PI / 180 : 0) + v * 0.12;
+        const critico = Math.random() < p.total.critico;
+        this.nuevaBala('b_' + t.tipo, x + Math.cos(ang) * 16, y + Math.sin(ang) * 16, ang, {
+          v: c.bala, dano: p.danoDe(t) * md * (critico ? CFG.criticoMultiplica : 1), critico, giro: c.giro, dura: c.alcance, color: c.color, tipo: t.tipo, gorda: t.tipo === 'pesada' || t.tipo === 'misil',
+          explota: c.explota ? c.explota * p.tamano : 0, salta: c.salta || 0, atraviesa: c.explota ? 0 : (c.perfora || 0) + p.total.perfora, rebota: c.giro ? 0 : p.tiene('rebote'), tam: p.tamano
+        });
+      }
+    });
+  }
+
+  nuevaBala(dibujo, x, y, a, o) {
+    if (this.balas.length > 170) return;
+    const b = this.sacar(dibujo, x, y, 4), k = Math.min(2.2, o.tam || 1);
+    b.rotation = a; b.v = o.v; b.edad = 0; b.dura = o.dura || 3; b.giro = o.giro || 0; b.dano = o.dano; b.critico = o.critico; b.color = o.color; b.tipo = o.tipo;
+    b.explota = o.explota || 0; b.salta = o.salta || 0; b.atraviesa = o.atraviesa || 0; b.rebota = o.rebota || 0; b.tocados = null;
+    Arte.escalar(b, k); b.margen = (o.gorda ? 10 : 5) * k;
+    this.balas.push(b);
+    return b;
+  }
+
+  masCercano(x, y, cualquiera) {
+    let m = null, d = 1e9;
+    for (const e of this.enemigos) { if (e.muerto || e.intangible || (!cualquiera && !e.dentro)) continue; const q = Math.hypot(e.x - x, e.y - y); if (q < d) { d = q; m = e; } }
+    return m;
+  }
+
+  // Daño en área: a todos los que estén dentro del círculo.
+  explotar(x, y, radio, dano, critico) {
+    this.explosion(x, y, radio * 0.72); this.onda(x, y, radio, 0xffb070); Sonido.tocar('explosion');
+    for (const e of this.enemigos) if (!e.muerto && !e.intangible && Math.hypot(e.x - x, e.y - y) < radio + e.radio) this.danar(e, dano, { critico });
+  }
+
+  // La electricidad salta al más cercano que todavía no tocó, perdiendo fuerza.
+  saltar(desde, veces, dano, critico) {
+    const tocados = [desde]; let x = desde.x, y = desde.y;
+    while (veces-- > 0) {
+      let m = null, d = 230;
+      for (const e of this.enemigos) { if (e.muerto || !e.dentro || e.intangible || tocados.includes(e)) continue; const q = Math.hypot(e.x - x, e.y - y); if (q < d) { d = q; m = e; } }
+      if (!m) return;
+      this.chispazos.push({ x, y, x2: m.x, y2: m.y, vida: 0.14 });
+      tocados.push(m); x = m.x; y = m.y; dano *= 0.75;
+      this.danar(m, dano, { critico });
+    }
+  }
+
+  balaEnemiga(x, y, a, v, dano, guiada) {
+    if (this.balasEnemigas.length > 190) return;
+    const b = this.sacar(guiada ? 'balaGuiada' : 'balaEnemiga', x, y, 10);
+    b.a = a; b.v = v; b.dano = dano; b.guiada = guiada ? 3.2 : 0; b.edad = 0;
+    this.balasEnemigas.push(b);
+  }
+
+  // ---------- Enemigos ----------
+  aparecer(s) {
+    const o = this.ola, antes = this.pasado, c = CFG.oleadas;
+    this.proximo -= s; this.pasado += s;
+    const pasa = t => antes < t && this.pasado >= t;
+    if (o.capitan && pasa(c.entraCapitan)) this.llegaGrande(o.capitan, 'capitanes', 1);
+    if (o.mini && pasa(o.capitan ? c.entraMiniJefe : c.entraCapitan)) this.llegaGrande(o.mini, 'jefes', c.miniJefe.escala);
+    if (this.proximo > 0 || this.enemigos.length >= c.maximoEnemigos) return;
+    const grande = this.enemigos.some(e => e.grande);
+    this.proximo = Phaser.Math.Linear(o.cada[0], o.cada[1], Math.min(1, this.pasado / o.dura)) * (o.final ? 2.6 : grande ? 1.5 : 1) / (1 + 0.2 * this.p.tiene('baliza'));
+    let tipo = Oleadas.elegirTipo(o);
+    if (CFG.enemigos[tipo].quieto && this.enemigos.filter(e => e.cfg.quieto).length >= c.maximoQuietos * (grande ? 0.5 : 1)) tipo = 'perseguidor';
+    // Si la nave está arriba de todo, no le aparecen encima.
+    let x, k = 0;
+    do x = Phaser.Math.Between(60, this.W - 60); while (this.nave.y < 320 && Math.abs(x - this.nave.x) < 170 && ++k < 20);
+    const n = CFG.enemigos[tipo].grupo || 1;
+    for (let i = 0; i < n; i++) this.crearEnemigo(tipo, Phaser.Math.Clamp(x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 36, 30, this.W - 30), -40 - Math.ceil(i / 2) * 34);
+  }
+
+  crearEnemigo(tipo, x, y, grupo = 'enemigos', escala = 1) {
+    const e = this.sacar(tipo, x, y, 7), c = CFG[grupo][tipo], o = this.ola, mini = grupo === 'jefes' && escala < 1;
+    e.tipo = tipo; e.cfg = c; e.grande = grupo !== 'enemigos'; e.grupo = grupo; e.escala = escala; Arte.escalar(e, escala);
+    e.hp = e.hpMax = Math.round(c.hp * o.hp * (mini ? CFG.oleadas.miniJefe.hp : grupo === 'jefes' ? CFG.oleadas.jefeFinal.hp : 1)); e.dano = c.dano * o.dano; e.radio = c.radio * escala;
+    e.estado = 'mover'; e.reloj = 1; e.destello = 0; e.dentro = false; e.choque = 0; e.muerto = false; e.intangible = false; e.transparente = 1; e.furioso = false; e.desviado = false; e.soltado = 0; e.rx = e.ry = 0;
+    e.hielo = 0; e.fuego = 0; e.corte = 0; e.lado = Math.random() < 0.5 ? -1 : 1; e.sube = false; e.pasos = 0; e.turno = Phaser.Math.Between(0, 3); e.libre = false; e.quietoAhora = false; e.salta = 0; e.nx = 0; e.vaiven = 0; e.yaSalto = -1;
+    e.y0 = this.H * Phaser.Math.FloatBetween(this.enemigos.some(k => k.grande) ? 0.3 : 0.15, 0.36); e.rotation = Math.PI / 2;
+    this.enemigos.push(e);
+    return e;
+  }
+
+  moverEnemigos(s) {
+    const lista = this.enemigos, n = this.nave, p = this.p, g = this.avisos, rojo = CFG.color.peligro;
+    for (let i = lista.length - 1; i >= 0; i--) {
+      const e = lista[i];
+      if (e.muerto) continue;
+      if (e.hielo > 0) e.hielo -= s;
+      if (e.fuego > 0) {
+        e.fuego -= s; e.quema = (e.quema || 0) - s; this.estela(e.x, e.y - e.radio * 0.5, 0xff7a2a, e.radio / 16);
+        if (e.quema <= 0) { e.quema = 0.5; this.danar(e, e.danoFuego, { seco: true }); if (e.muerto) continue; }
+      }
+      IA[e.tipo](e, this, s * (e.hielo > 0 ? (e.grande ? 0.85 : 0.5) : 1));
+      IA.empujar(e, this, s);
+      if (e.muerto) continue;
+      if (!e.dentro) e.dentro = e.y > 30 && e.y < this.H;
+
+      if (!e.grande) for (let k = 0; k < i; k++) {     // que no se amontonen
+        const o = lista[k]; if (o.muerto || o.grande || e.estado === 'embiste' || o.estado === 'embiste') continue;
+        const dx = e.x - o.x, dy = e.y - o.y, m = e.radio + o.radio; if (Math.abs(dx) > m || Math.abs(dy) > m) continue;
+        const d = Math.hypot(dx, dy) || 1; if (d < m) { const f = (m - d) / d * 0.15; e.x += dx * f; e.y += dy * f; o.x -= dx * f; o.y -= dy * f; }
+      }
+
+      if (e.estado === 'aviso') {
+        const u = 1 - e.reloj / e.cfg.aviso, c = Math.cos(e.rotation), q = Math.sin(e.rotation);
+        if (e.cfg.embestida) g.fillStyle(rojo, 0.1 + u * 0.22).fillRect(e.x - e.radio, e.y, e.radio * 2, this.H - e.y).fillStyle(rojo, 0.9).fillRect(e.x - e.radio, e.y, 3, this.H - e.y).fillRect(e.x + e.radio - 3, e.y, 3, this.H - e.y);
+        else if (e.cfg.laser) g.lineStyle(9 * u + 2, rojo, 0.16 + u * 0.2).lineBetween(e.x, e.y, e.x + c * 1700, e.y + q * 1700).lineStyle(2, 0xffb0c4, 0.9).lineBetween(e.x, e.y, e.x + c * 1700, e.y + q * 1700);
+        else g.fillStyle(rojo, 0.4).fillCircle(e.x + c * 32, e.y + q * 32, 7 + u * 13).fillStyle(0xffffff, 0.9).fillCircle(e.x + c * 32, e.y + q * 32, 2 + u * 6);
+      }
+      if (e.hp < e.hpMax && !e.grande) {
+        const r = e.radio;
+        this.barras.fillStyle(0x05070f, 0.75).fillRect(e.x - r, e.y - r - 15, r * 2, 6).fillStyle(0xff5a78).fillRect(e.x - r + 1, e.y - r - 14, (r * 2 - 2) * e.hp / e.hpMax, 4);
+      }
+      e.destello -= s; e.choque -= s; e.alpha = e.transparente;
+      if (e.destello > 0) { if (e.grande) e.setTint(0xffa0a8); else e.setTintFill(0xffffff); } else if (e.hielo > 0) e.setTint(0x8fd8ff); else if (e.furioso) e.setTint(0xffc4b4); else e.clearTint();
+
+      // Choque: la nave recibe daño y la armadura se lo devuelve al enemigo.
+      const llega = e.radio + CFG.nave.radio + (p.choque ? 14 * p.tamano : 0);
+      if (e.choque <= 0 && !e.intangible && Math.hypot(e.x - n.x, e.y - n.y) < llega) {
+        e.choque = 0.4;
+        this.recibirDano(e.dano);
+        if (this.estado === 'fin') return;
+        if (p.choque) this.danar(e, p.choque, {});
+        if (e.muerto) continue;
+        if (e.estado !== 'embiste' && !e.grande) IA.rebotar(e, this);
+      }
+      if (e.grande) continue;
+      if (e.sube && e.y < -60) { e.sube = false; e.estado = 'mover'; e.reloj = 1; e.dentro = false; e.desviado = false; e.y = -40; }   // ya volvió: baja de nuevo
+      else if (e.cfg.noVuelve && e.y > this.H + 40) this.quitar(e);
+      else if (!e.sube && e.y > this.H + 60) {   // pasó de largo: va a volver desde atrás
+        const r = CFG.regreso;
+        this.regresos.push({ tipo: e.tipo, x: Phaser.Math.Clamp(e.x, 40, this.W - 40), hp: e.hp, hpMax: e.hpMax, queda: r.espera + r.aviso });
+        this.quitar(e);
+      }
+    }
+  }
+  quitar(e) { e.muerto = true; }
+  compactar() {   // los destruidos salen de la lista recién al final del cuadro
+    const l = this.enemigos; let k = 0;
+    for (const e of l) if (e.muerto) this.guardarImagen(e); else l[k++] = e;
+    l.length = k;
+  }
+
+  moverRegresos(s) {
+    const H = this.H, g = this.avisos, rojo = CFG.color.peligro;
+    for (let i = this.regresos.length - 1; i >= 0; i--) {
+      const r = this.regresos[i];
+      r.queda -= s;
+      if (r.queda <= 0) {
+        const e = this.crearEnemigo(r.tipo, r.x, H + 40);
+        e.hp = r.hp; e.hpMax = r.hpMax; e.sube = true;
+        if (e.cfg.embestida) e.estado = 'embiste';
+        this.regresos.splice(i, 1);
+      } else if (r.queda < CFG.regreso.aviso) {   // señal roja en el borde y franja por donde va a subir
+        if (!r.sono) { r.sono = true; Sonido.tocar('aviso'); }
+        const c = CFG.enemigos[r.tipo], late = 0.55 + 0.45 * Math.abs(Math.sin(r.queda * 9)), alto = c.embestida ? H : 260;
+        for (let k = 0; k < 4; k++) g.fillStyle(rojo, 0.05).fillRect(r.x - c.radio, H - alto * (1 - k * 0.22), c.radio * 2, alto * (1 - k * 0.22));
+        g.fillStyle(0x05070f, 0.7).fillTriangle(r.x - 36, H - 12, r.x + 36, H - 12, r.x, H - 78).fillStyle(rojo, late).fillTriangle(r.x - 29, H - 17, r.x + 29, H - 17, r.x, H - 69);
+        g.fillStyle(0xffffff, late).fillRect(r.x - 3, H - 52, 6, 18).fillRect(r.x - 3, H - 29, 6, 6);
+      }
+    }
+  }
+
+  // Le saca HP a un enemigo. o: { critico, seco } (seco = sin efectos encadenados)
+  danar(e, dano, o) {
+    if (e.muerto || this.vencido) return;
+    const p = this.p, ignora = o.critico && p.regla === 'trofeos';
+    const d = Partida.reducir(dano * (e.grande ? 1 + p.total.danoJefe : 1) * (e.grande && this.ola.final ? 1 + Math.max(0, this.pasado - CFG.oleadas.jefeFinal.seDebilita) / 40 : 1), ignora ? 0 : e.cfg.defensa);
+    e.hp -= d; e.destello = 0.06;
+    this.numero(e.x, e.y - e.radio * 0.6, d, o.critico ? 0xffd84a : o.seco ? 0xff9a4a : 0xffffff, o.critico);
+    if (!o.seco) {
+      if (p.tiene('hielo') && Math.random() < 0.25 * p.tiene('hielo')) e.hielo = 1.6;
+      if (p.tiene('fuego') && Math.random() < 0.2 * p.tiene('fuego')) { e.fuego = 3; e.danoFuego = this.danoEfecto('fuego'); }
+      if (p.hp < p.hpMax && Math.random() < p.total.robo) { p.hp++; this.refrescar(); }
+    }
+    if (e.hp > 0) Sonido.tocar('impacto'); else this.destruir(e);
+  }
+
+  destruir(e) {
+    const p = this.p, c = e.cfg, x = e.x, y = e.y;
+    e.muerto = true; p.bajas++;
+    Sonido.tocar(e.grande ? 'jefeCae' : 'romper', e.radio < 20 ? 1.5 : 1);
+    if (e.grande) {
+      for (let i = 0; i < 6; i++) this.pendientes.push({ t: i * 0.09, x: x + Phaser.Math.Between(-e.radio, e.radio), y: y + Phaser.Math.Between(-e.radio, e.radio), r: 60, d: 0 });
+      this.explosion(x, y, e.radio * 1.9); this.onda(x, y, 420, 0xffd0a0, 0.6); this.temblar(0.014, 420);
+      while (this.balasEnemigas.length) { const b = this.balasEnemigas[0]; this.chispas(b.x, b.y, 1, 0xff6a90); this.guardar(this.balasEnemigas, 0); }
+    } else this.explosion(x, y, e.radio * 1.35);
+
+    const cuantas = Math.floor(c.piezas) + (Math.random() < c.piezas % 1 ? 1 : 0), fila = Math.min(cuantas, 7);
+    for (let k = 0; k < cuantas; k++) {
+      const m = this.sacar(Math.random() < 0.5 ? 'pieza' : 'pieza2', Phaser.Math.Clamp(x + (k % 7 - (fila - 1) / 2) * 30, 20, this.W - 20), y + Math.floor(k / 7) * 30, 2);
+      m.vel = 0; m.rotation = Math.random() * 6; Arte.escalar(m, 0.9); this.piezas.push(m);
+    }
+    if (c.divide) for (let k = 0; k < c.divide; k++) this.crearEnemigo('enjambre', x + (k - 1) * 30, y).y0 = y;
+    if (c.mecha) for (let k = 0; k < 6; k++) this.balaEnemiga(x, y, k * Math.PI / 3 + 0.3, c.bala * 0.7, e.dano / 2);
+    if (p.regla === 'cadena') this.pendientes.push({ t: 0.09, x, y, r: p.clase.radio * p.tamano, d: Math.min(e.hpMax, 60 * this.ola.hp) * p.clase.parte });
+    if (p.tiene('tesla') && ++this.cuentaTesla >= 10) {
+      this.cuentaTesla = 0; Sonido.tocar('d_electrica', 0.8, 1.6);
+      for (const o of Phaser.Utils.Array.Shuffle(this.enemigos.filter(o => !o.muerto && o.dentro)).slice(0, 5)) { this.chispazos.push({ x: this.nave.x, y: this.nave.y, x2: o.x, y2: o.y, vida: 0.2, color: 0x7fd8ff }); this.danar(o, this.danoEfecto('tesla') * p.tiene('tesla'), { seco: true }); }
+    }
+    if (p.ganarExp(c.exp)) { this.cartel(T('¡Nivel {0}!', p.nivel), '#8df07a'); Sonido.tocar('nivel'); this.onda(this.nave.x, this.nave.y, 130, 0x8df07a, 0.5); }
+    if (e.grande) {
+      if (p.regla === 'trofeos') { p.trofeos++; p.recalcular(); }
+      if (this.ola.final) this.vencido = { x, y };
+      else {
+        for (let k = 0; k < (p.regla === 'trofeos' ? 2 : 1); k++) this.soltarCaja(x + k * 90, y);
+        if (!this.enemigos.some(o => o.grande && !o.muerto)) Sonido.musica(p.oleada > 10 ? 'pelea2' : 'pelea');
+      }
+    }
+    this.refrescar();
+  }
+  reventar(e) {   // el kamikaze explota solo: no da piezas
+    const c = e.cfg; e.muerto = true;
+    this.explosion(e.x, e.y, 80); this.onda(e.x, e.y, 95, 0xff5a7a); Sonido.tocar('explosion');
+    if (Math.hypot(e.x - this.nave.x, e.y - this.nave.y) < 95 + CFG.nave.radio) this.recibirDano(e.dano);
+    for (const a of this.aliados) if (Math.hypot(e.x - a.x, e.y - a.y) < 107) this.herirAliado(a, e.dano);
+    for (let k = 0; k < c.balas; k++) this.balaEnemiga(e.x, e.y, k * Math.PI * 2 / c.balas, c.bala, e.dano / 2);
+  }
+
+  // ---------- Balas, rayos, minas y piezas ----------
+  moverBalas(s) {
+    const W = this.W, H = this.H, fuera = b => b.x < -40 || b.y < -40 || b.x > W + 40 || b.y > H + 40;
+    for (let i = this.balas.length - 1; i >= 0; i--) {
+      const b = this.balas[i];
+      b.edad += s;
+      if (b.giro) { const o = this.masCercano(b.x, b.y); if (o) b.rotation = Phaser.Math.Angle.RotateTo(b.rotation, Math.atan2(o.y - b.y, o.x - b.x), b.giro * s); }
+      if (b.tipo === 'misil') this.estela(b.x - Math.cos(b.rotation) * 16, b.y - Math.sin(b.rotation) * 16, 0xffc890, 0.4);
+      const px = b.x, py = b.y, vx = Math.cos(b.rotation) * b.v * s, vy = Math.sin(b.rotation) * b.v * s, l2 = vx * vx + vy * vy || 1;
+      b.x += vx; b.y += vy;
+      if (b.rebota && (b.x < 0 || b.x > W || b.y < 0 || b.y > H)) { b.rebota--; b.rotation = b.x < 0 || b.x > W ? Math.PI - b.rotation : -b.rotation; b.x = Phaser.Math.Clamp(b.x, 1, W - 1); b.y = Phaser.Math.Clamp(b.y, 1, H - 1); this.chispas(b.x, b.y, 2, b.color); }
+      let usada = fuera(b) || b.edad > b.dura;
+      for (const e of this.enemigos) {
+        if (usada) break;
+        if (e.muerto || e.intangible) continue;
+        const r = e.radio + b.margen;
+        if (Math.abs(e.x - b.x) > r + Math.abs(vx) || Math.abs(e.y - b.y) > r + Math.abs(vy)) continue;
+        // Mide contra el tramo recorrido en el cuadro: así no atraviesa enemigos si el celular se traba.
+        const u = Phaser.Math.Clamp(((e.x - px) * vx + (e.y - py) * vy) / l2, 0, 1);
+        if (Math.hypot(e.x - px - vx * u, e.y - py - vy * u) >= r || (b.tocados && b.tocados.includes(e))) continue;
+        if (b.atraviesa > 0) { b.atraviesa--; (b.tocados = b.tocados || []).push(e); } else usada = true;
+        this.chispas(px + vx * u, py + vy * u, 2, b.color || 0xffffff);
+        if (b.explota) this.explotar(b.x, b.y, b.explota, b.dano, b.critico);
+        else { this.danar(e, b.dano, { critico: b.critico }); if (b.salta) this.saltar(e, b.salta, b.dano * 0.75, b.critico); }
+      }
+      if (usada) this.guardar(this.balas, i);
+    }
+    const n = this.nave;
+    for (let i = this.balasEnemigas.length - 1; i >= 0; i--) {
+      const b = this.balasEnemigas[i];
+      if (!b) continue;
+      b.edad += s;
+      if (b.guiada > 0) { b.guiada -= s; b.a = Phaser.Math.Angle.RotateTo(b.a, Math.atan2(n.y - b.y, n.x - b.x), 1.25 * s); this.estela(b.x, b.y, 0xff5ad0, 0.4); if (b.guiada <= 0) b.v *= 1.2; }
+      b.x += Math.cos(b.a) * b.v * s; b.y += Math.sin(b.a) * b.v * s;
+      let toca = Math.hypot(b.x - n.x, b.y - n.y) < 11 + CFG.nave.radio && this.recibirDano(b.dano);
+      if (this.estado === 'fin') return;
+      if (this.balasEnemigas[i] !== b) continue;     // la cápsula de escape borra todas las balas
+      if (!toca) for (const a of this.aliados) if (Math.abs(a.x - b.x) < 20 && Math.abs(a.y - b.y) < 20) { this.herirAliado(a, b.dano); this.chispas(b.x, b.y, 3, 0xff6a90); toca = true; break; }
+      if (toca || fuera(b)) this.guardar(this.balasEnemigas, i);
+    }
+  }
+
+  rayo(x, dano) { this.rayosActivos.push({ x, espera: CFG.rayoJefe.aviso, queda: CFG.rayoJefe.dura, dano, quemados: [] }); }
+  moverRayos(s) {   // columnas de los jefes: primero avisan, después queman
+    const an = CFG.rayoJefe.ancho, H = this.H, g = this.avisos, rojo = CFG.color.peligro;
+    for (let i = this.rayosActivos.length - 1; i >= 0; i--) {
+      const r = this.rayosActivos[i];
+      if (r.espera > 0) {
+        const u = 1 - r.espera / CFG.rayoJefe.aviso;
+        r.espera -= s; if (r.espera <= 0) { Sonido.tocar('rayo'); this.temblar(0.005, 160); }
+        g.fillStyle(rojo, 0.08 + 0.1 * u).fillRect(r.x - an / 2, 0, an, H).fillStyle(rojo, 0.22).fillRect(r.x - an / 2 * u, 0, an * u, H).fillStyle(rojo, 0.95).fillRect(r.x - an / 2, 0, 3, H).fillRect(r.x + an / 2 - 3, 0, 3, H);
+      } else {
+        r.queda -= s;
+        const k = Math.min(1, r.queda / 0.12) * (0.92 + Math.random() * 0.12);
+        for (const [f, c, a] of [[1.35, rojo, 0.25], [1, rojo, 0.85], [0.62, 0xff9ab8, 0.95], [0.32, 0xffffff, 1]]) g.fillStyle(c, a).fillRect(r.x - an / 2 * f * k, 0, an * f * k, H);
+        if (Math.random() < 0.5) this.chispas(r.x + Phaser.Math.Between(-30, 30), Math.random() * H, 2, 0xff7a9a);
+        for (const a of this.aliados) if (Math.abs(a.x - r.x) < an / 2 + 6 && !r.quemados.includes(a)) { r.quemados.push(a); this.herirAliado(a, r.dano); }   // cada rayo quema una vez a cada dron
+        if (Math.abs(this.nave.x - r.x) < an / 2 + CFG.nave.radio * 0.5) this.recibirDano(r.dano);
+        if (this.estado === 'fin') return;
+        if (r.queda <= 0) this.rayosActivos.splice(i, 1);
+      }
+    }
+  }
+
+  minaEnemiga(x, y, dano) { const m = this.sacar('mina', x, y, 3); m.dano = dano; m.vida = 11; this.minasEnemigas.push(m); }
+  moverMinas(s) {
+    for (let i = this.minasEnemigas.length - 1; i >= 0; i--) {
+      const m = this.minasEnemigas[i];
+      if (!m) continue;
+      m.vida -= s; m.y += 55 * s; m.rotation += s; m.alpha = m.vida < 1 ? Math.max(0, m.vida) : 1;
+      let toca = Math.hypot(m.x - this.nave.x, m.y - this.nave.y) < 15 + CFG.nave.radio && this.recibirDano(m.dano);
+      if (!toca) for (const a of this.aliados) if (Math.hypot(m.x - a.x, m.y - a.y) < 27) { this.herirAliado(a, m.dano); toca = true; break; }
+      if (toca) { this.explosion(m.x, m.y, 50); Sonido.tocar('explosion', 1.3, 0.6); }
+      if (this.estado === 'fin') return;
+      if (toca || m.vida <= 0 || m.y > this.H + 30) this.guardar(this.minasEnemigas, i);
+    }
+    for (let i = this.minas.length - 1; i >= 0; i--) {
+      const m = this.minas[i];
+      m.vida -= s; m.rotation += 0.8 * s;
+      const pisa = this.enemigos.some(e => !e.muerto && !e.intangible && Math.hypot(e.x - m.x, e.y - m.y) < e.radio + 16);
+      if (pisa) this.explotar(m.x, m.y, m.radio, m.dano, false);
+      if (pisa || m.vida <= 0) this.guardar(this.minas, i);
+    }
+  }
+
+  // Explosiones demoradas y agujeros negros
+  moverEspeciales(s) {
+    for (let i = this.pendientes.length - 1; i >= 0; i--) {
+      const o = this.pendientes[i]; o.t -= s;
+      if (o.t > 0) continue;
+      this.pendientes.splice(i, 1);
+      if (o.d) this.explotar(o.x, o.y, o.r, o.d, false); else { this.explosion(o.x, o.y, o.r); Sonido.tocar('explosion'); }
+    }
+    for (let i = this.agujeros.length - 1; i >= 0; i--) {
+      const a = this.agujeros[i], R = 200, g = this.avisos, u = Math.min(1, a.vida * 2, (2.4 - a.vida) * 4);
+      a.vida -= s; a.pega -= s;
+      for (let k = 0; k < 4; k++) g.lineStyle(5 - k, [0x7a3cff, 0xb06aff, 0xffb060, 0xffffff][k], 0.7 * u).beginPath().arc(a.x, a.y, (30 + k * 11) * u, this.time.now / (90 + k * 40) + k, this.time.now / (90 + k * 40) + k + 4).strokePath();
+      g.fillStyle(0x7a3cff, 0.1 * u).fillCircle(a.x, a.y, R * u).fillStyle(0x000000, 0.95).fillCircle(a.x, a.y, 26 * u);
+      const pega = a.pega <= 0; if (pega) a.pega = 0.3;
+      for (const e of this.enemigos) {
+        if (e.muerto || e.grande) continue;
+        const dx = a.x - e.x, dy = a.y - e.y, d = Math.hypot(dx, dy) || 1;
+        if (d < R) { e.x += dx / d * Math.min(d, 260 * s); e.y += dy / d * Math.min(d, 260 * s); if (pega) this.danar(e, this.danoEfecto('agujero') * 0.5, { seco: true }); }
+      }
+      if (a.vida <= 0) { this.agujeros.splice(i, 1); this.explotar(a.x, a.y, 120, this.danoEfecto('agujero'), false); }
+    }
+  }
+
+  // ---------- Caja espacial con el item de un jefe ----------
+  soltarCaja(x, y) {
+    const c = this.sacar('cofre', Phaser.Math.Clamp(x, 60, this.W - 60), Phaser.Math.Clamp(y, 200, this.H - 200), 3);
+    c.edad = 0; c.y0 = c.y; this.cofres.push(c); Arte.escalar(c, 0.9);
+    this.cartel('¡Agarrá la caja!', '#6fe9ff');
+  }
+  moverCofres(s) {   // queda flotando en el lugar hasta que la nave la toca
+    for (let i = this.cofres.length - 1; i >= 0; i--) {
+      const c = this.cofres[i];
+      c.edad += s; c.y = c.y0 + Math.sin(c.edad * 2.5) * 6; c.rotation = Math.sin(c.edad * 1.3) * 0.12;
+      const late = (c.edad * 0.9) % 1;
+      this.avisos.lineStyle(5, 0x6fe9ff, 0.9 * (1 - late)).strokeCircle(c.x, c.y, 40 + late * 38).fillStyle(0x6fe9ff, 0.07).fillCircle(c.x, c.y, 62);
+      if (Math.hypot(this.nave.x - c.x, this.nave.y - c.y) > 54) continue;
+      this.onda(c.x, c.y, 150, 0x6fe9ff, 0.45); this.chispas(c.x, c.y, 20, 0x9ff2ff);
+      this.guardar(this.cofres, i); Sonido.tocar('caja');
+      if (this.estado === 'botin') { if (!this.cofres.length) this.terminar(true); return; }
+      this.p.cofres.push(1); this.cartel('¡Caja recogida!', '#6fe9ff'); this.refrescar();
+    }
+  }
+  soltarBotinFinal() {   // cayó el jefe final: se limpia todo y queda la caja
+    const { x, y } = this.vencido;
+    this.vencido = null; this.estado = 'botin'; Sonido.musica(null);
+    this.limpiarCampo();
+    while (this.balas.length) this.guardar(this.balas, 0);
+    this.soltarCaja(x, y);
+  }
+
+  moverPiezas(s) {
+    const n = this.nave, p = this.p, iman = p.iman;
+    for (let i = this.piezas.length - 1; i >= 0; i--) {
+      const m = this.piezas[i], dx = n.x - m.x, dy = n.y - m.y, d = Math.hypot(dx, dy) || 1;
+      m.rotation += 1.4 * s;
+      if (d < 34) {
+        p.piezas++; p.juntadas++; Sonido.tocar('pieza'); this.brillo('brillo', m.x, m.y, { de: 0.15, a: 0.4, dura: 0.14, color: 0xffe07a });
+        this.guardar(this.piezas, i);
+        if (p.tiene('curaPieza') && p.hp < p.hpMax && Math.random() < 0.06 * p.tiene('curaPieza')) p.hp++;
+        if (p.regla === 'chatarra') {
+          p.recalcularPiezas();
+          if (++this.cuentaMisil >= p.clase.misilCada) { this.cuentaMisil = 0; this.nuevaBala('b_misil', n.x, n.y - 20, -Math.PI / 2, { v: 560, dano: p.clase.misil * p.poder * (1 + 0.15 * (p.oleada - 1)), giro: 4, explota: 95 * p.tamano, gorda: true, tipo: 'misil', color: 0xffa060, tam: 1.1 }); Sonido.tocar('d_misil'); }
+        }
+        this.refrescar(); continue;
+      }
+      if (d < iman || m.vel) { m.vel = Math.min(1100, m.vel + 1800 * s); m.x += dx / d * Math.min(d, m.vel * s); m.y += dy / d * Math.min(d, m.vel * s); }
+      else m.y += CFG.piezas.caida * (this.estado === 'cierre' ? 2.4 : 1) * s;
+      if (m.y > this.H + 30) this.guardar(this.piezas, i);
+    }
+  }
+
+  escudoListo() { return this.p.torretas.findIndex((t, i) => t && t.tipo === 'escudo' && this.escudos[i] <= 0); }
+
+  recibirDano(dano) {
+    if (this.invulnerable > 0 || this.estado !== 'pelea' || this.vencido) return false;
+    const p = this.p, n = this.nave, e = this.escudoListo(), esquiva = e < 0 && Math.random() < p.esquiva;
+    if (e >= 0) { this.escudos[e] = p.recargaEscudo(p.torretas[e]); this.onda(n.x, n.y, 75, 0x6fc8ff); }
+    if (esquiva && p.regla === 'espectral') { this.doble = p.clase.dura; this.onda(n.x, n.y, 90, 0xc9b8ff); }
+    const d = e >= 0 || esquiva ? 0 : Partida.sortearDano(dano + p.tiene('maldito'), p.defensa);
+    p.hp -= d; this.invulnerable = CFG.nave.invulnerable;
+    this.numero(n.x, n.y - 30, d ? '-' + d : '0', d ? 0xff8a9f : 0x9fc4ff, d > 1);   // 0 = lo frenó la defensa, la esquiva o el escudo
+    Sonido.tocar(d ? 'dano' : 'freno');
+    if (d) {
+      this.temblar(0.009, 140); this.golpeRojo.alpha = 0.75; this.chispas(n.x, n.y, 10, 0xff6a80); this.calor = 0;
+      if (p.regla === 'caparazon') this.explotar(n.x, n.y, 150 * p.tamano, (p.clase.onda + p.clase.ondaDefensa * p.defensa) * p.poder, false);
+      if (p.tiene('pulso')) this.explotar(n.x, n.y, 140 * p.tamano, this.danoEfecto('pulso') * p.tiene('pulso'), false);
+    }
+    if (p.hp <= 0 && p.tiene('capsula') && !p.capsulaUsada) {
+      p.capsulaUsada = true; p.hp = Math.ceil(p.hpMax / 2); this.invulnerable = 2.5;
+      this.onda(n.x, n.y, 500, 0xffffff, 0.8); this.cartel('¡Cápsula de escape!', '#ffd84a'); Sonido.tocar('caja');
+      while (this.balasEnemigas.length) this.guardar(this.balasEnemigas, 0);
+    }
+    this.refrescar();
+    if (p.hp <= 0) p.revivida ? this.terminar(false) : this.caer();
+    return true;
+  }
+
+  // ---------- Imágenes reutilizables ----------
+  sacar(dibujo, x, y, capa) {
+    const k = dibujo === 'ex_0' ? 'ex' : dibujo, l = this.libres[k] || (this.libres[k] = []);
+    const o = l.pop() || Arte.imagen(this, 0, 0, dibujo);
+    o.clave = k;
+    return o.setPosition(x, y).setDepth(capa).setVisible(true).setAlpha(1).clearTint().setRotation(0);
+  }
+  guardarImagen(o) { o.setVisible(false); (this.libres[o.clave] || (this.libres[o.clave] = [])).push(o); }
+  guardar(lista, i) {
+    const o = lista[i];
+    lista[i] = lista[lista.length - 1]; lista.pop();
+    this.guardarImagen(o); if (o.nombre && !o.nombre.startsWith('ex')) Arte.escalar(o, 1);
+  }
+
+  // ---------- Pausa y final ----------
+  // extra: función que agrega dibujos debajo del detalle; alto = cuánto ocupan.
+  ventana(tit, detalle, botones, alto = 0, extra) {
+    const { W, H } = this, cont = this.add.container(0, 0).setDepth(50), lineas = detalle ? detalle.split('\n').length * 36 : 0;
+    const total = lineas + alto + botones.length * 84 + 150, y0 = Math.max(24, H / 2 - total / 2), cosas = [this.add.rectangle(W / 2, H / 2, W, H, 0x04060f, 0.78).setInteractive()];
+    cosas.push(UI.caja(this, W / 2, y0 + total / 2, 620, total + 20, { color: CFG.color.panelOscuro, alfa: 0.96, borde: 0x3d5a94 }));
+    cosas.push(titulo(this, W / 2, y0 + 48, tit, 54));
+    if (detalle) cosas.push(texto(this, W / 2, y0 + 90, detalle, 25, CFG.color.suave).setOrigin(0.5, 0).setLineSpacing(6));
+    if (extra) cosas.push(...extra(y0 + 96 + lineas));
+    botones.forEach(([t, f, anuncio], i) => cosas.push(...UI.boton(this, W / 2, y0 + 142 + lineas + alto + i * 84, 440, 72, t, f, { principal: i === 0, anuncio })));
+    cont.add(cosas); cont.setAlpha(0); this.tweens.add({ targets: cont, alpha: 1, duration: 160 });
+    return cont;
+  }
+
+  opciones() { return [['Reiniciar', () => this.scene.restart(this.eleccion)], ['Cambiar de nave', () => this.scene.start('Hangar')], ['Menú', () => this.scene.start('Menu')]]; }
+
+  pausar(forzar) {
+    if (this.estado === 'fin' || this.estado === 'tienda' || (forzar && this.pausado)) return;
+    this.pausado = !this.pausado; this.dedo = null; Sonido.atenuar(this.pausado);
+    if (this.pausado) this.abrirPausa(); else this.panel.destroy();
+  }
+  traducir() {   // cambió el idioma desde la pausa
+    this.panel.destroy(); this.abrirPausa(); this.refrescar(); this.tOleada.setText(T('Oleada {0}', this.ola.n) + (this.p.infinito ? ' ∞' : ''));
+  }
+  abrirPausa() {
+    this.panel = this.ventana('Pausa', 'La partida se guarda sola.\nSi salís, volvés al comienzo de esta oleada.', [['Continuar', () => this.pausar()], ['Opciones', () => this.scene.launch('Opciones')], ['Guardar y salir', () => this.scene.start('Menu')], ['Reiniciar', () => this.scene.restart(this.eleccion)]], 398, y => UI.estadisticas(this, this.W / 2 - 160, y, 320, this.p));
+  }
+
+  seguirInfinito() {   // desde la victoria: la misma partida, sin final
+    this.panel.destroy(); this.p.infinito = true; this.eleccion = { ...this.eleccion, infinito: true }; this.novedades = [];
+    this.abrirTienda();
+  }
+
+  romper() {   // la nave explota y desaparece
+    for (const o of this.partesNave()) o.setVisible(false);
+    this.explosion(this.nave.x, this.nave.y, 120, this.p.clase.color); this.onda(this.nave.x, this.nave.y, 300, 0xffffff, 0.6); this.temblar(0.016, 400);
+  }
+  partesNave() { return [this.nave, this.halo, this.burbuja, ...this.fuegos, ...this.armas, ...this.satelites]; }
+
+  // ---------- Revivir con un anuncio, una vez por partida ----------
+  caer() {
+    this.estado = 'fin'; this.caida = true; this.dedo = null; this.copia = Progreso.sacarPartida();
+    this.avisos.clear(); this.barras.clear(); this.trazos.clear();
+    Sonido.atenuar(true); Sonido.tocar('derrota'); this.romper();
+    this.time.delayedCall(900, () => this.ofrecerRevivir());
+  }
+  ofrecerRevivir(aviso) {
+    if (this.panel && this.panel.active) this.panel.destroy();
+    this.panel = this.ventana('Nave destruida', (aviso ? T(aviso) + '\n' : '') + T('Oleada {0}. Mirá un anuncio y seguí desde acá,\ncon todo el HP. Una vez por partida.', this.p.oleada), [
+      ['Revivir', async () => { const r = await Anuncios.ver(); if (r === 'cortado') this.ofrecerRevivir('Cerraste el anuncio antes de tiempo.'); else this.revivir(); }, true],
+      ['Terminar partida', () => { this.panel.destroy(); Sonido.atenuar(false); this.terminar(false); }]]);
+  }
+  revivir() {
+    const p = this.p, n = this.nave;
+    this.panel.destroy(); this.caida = false; this.estado = 'pelea';
+    p.revivida = true; p.hp = Math.ceil(p.hpMax * CFG.revivir.hp); this.invulnerable = CFG.revivir.invulnerable;
+    Progreso.devolverPartida(this.copia);
+    while (this.balasEnemigas.length) this.guardar(this.balasEnemigas, 0);
+    while (this.minasEnemigas.length) this.guardar(this.minasEnemigas, 0);
+    this.rayosActivos.length = 0; this.destino.x = n.x; this.destino.y = n.y;
+    for (const o of this.partesNave()) o.setVisible(true);
+    Sonido.atenuar(false); Sonido.tocar('caja'); this.onda(n.x, n.y, 500, 0xffffff, 0.8); this.cartel('¡De vuelta!', '#8df07a'); this.refrescar();
+  }
+
+  terminar(gano) {
+    const p = this.p;
+    if (gano && p.infinito) { p.cofres.push(2); this.estado = 'cierre'; this.queda = 1.2; this.ola.final = false; this.cartel('¡Jefe vencido!', '#8df07a'); Sonido.tocar('oleada'); return; }
+    Progreso.borrarPartida();
+    Sonido.musica(null); if (!this.caida) Sonido.tocar(gano ? 'victoria' : 'derrota');
+    this.estado = 'fin'; this.dedo = null; this.avisos.clear(); this.barras.clear(); this.trazos.clear();
+    if (!gano && !this.caida) this.romper();
+    for (const t of this.tGrandes) t.setText('');
+    const m = Math.floor(p.tiempo / 60), g = String(Math.floor(p.tiempo % 60)).padStart(2, '0');
+    const botin = gano ? p.itemAlAzar(2) : null;    // lo que traía la caja del jefe final
+    if (botin) p.sumarItem(botin);
+    this.revisarLogros();
+    if (gano) this.novedades.push(...Progreso.ganar(p)); else if (Progreso.anotarInfinito(p)) this.novedades.push(T('¡Récord en infinito: oleada {0}!', p.oleada));
+    Progreso.guardar();
+    const nov = this.novedades, detalle = `${T(p.clase.nombre)} · ${T(p.dif.nombre)}${p.infinito ? ' · ' + T('Infinito') : ''}\n${gano ? T('Superaste las 20 oleadas') : T('Llegaste a la oleada {0}', p.oleada)}\n${T('Nivel {0}     Destruidos: {1}     Tiempo: {2}', p.nivel, p.bajas, m + ':' + g)}`;
+    const altoBotin = botin ? 216 : 0, botones = gano ? [['Seguir en infinito', () => this.seguirInfinito()], ...this.opciones()] : this.opciones();
+    this.time.delayedCall(gano ? 300 : this.caida ? 50 : 900, () => { this.panel = this.ventana(gano ? '¡Victoria!' : 'Nave destruida', detalle, botones, altoBotin + (nov.length ? nov.length * 34 + 20 : 0), y => {
+      const s = botin ? UI.tarjeta(this, this.W / 2, y + 108, 460, 190, { rareza: botin.rareza - 1, icono: 'i_' + botin.id, nombre: botin.nombre, tipo: 'Estaba en la caja', lineas: Partida.lineasItem(botin) }) : [];
+      nov.forEach((t, i) => s.push(UI.ajustado(this, this.W / 2, y + altoBotin + 22 + i * 34, '★ ' + t, 25, 560, CFG.color.oro, '800')));
+      return s;
+    }); });
+  }
+}
+Object.getOwnPropertyNames(Efectos).forEach(k => Object.defineProperty(Juego.prototype, k, Object.getOwnPropertyDescriptor(Efectos, k)));
+Object.assign(Juego.prototype, Invocaciones);

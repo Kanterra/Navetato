@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Navetato</title>
+<meta name="claude:search" content="Juego de naves roguelike para celular y PC, en pantalla vertical. La nave se mueve en todas direcciones y sus torretas disparan solas. Se eligen naves con reglas propias, 3 dificultades y campaña de 20 oleadas o modo infinito, con capitanes, jefes, niveles, tienda de torretas e items. Gráficos con aspecto 3D, estilo arcade.">
+<link rel="stylesheet" href="assets/letras.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #070a16; overflow: hidden; overscroll-behavior: none; }
+  * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #juego { position: fixed; touch-action: none;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  canvas { display: block; }
+  #girar, #carga { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #070a16; color: #e8eefc; font: 800 22px 'Exo 2', system-ui, sans-serif; text-align: center; }
+  #anuncio { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px;
+    background: #10131f; color: #e8eefc; font: 700 17px 'Exo 2', system-ui, sans-serif; text-align: center; }
+  #anuncio b { font: 30px 'Russo One', system-ui, sans-serif; }
+  #anuncio i { font: 64px 'Russo One', system-ui, sans-serif; color: #ffd84a; }
+  #anuncio button { min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: #34405f; color: #fff; font: 800 18px 'Exo 2', system-ui, sans-serif; }
+  #anuncio button.listo { background: #2f8f56; }
+  #girar { display: none; }
+  #carga { font: 40px 'Russo One', system-ui, sans-serif; color: #5ee0ff; }
+</style>
+</head>
+<body>
+<div id="juego"></div>
+<div id="carga">NAVETATO</div>
+<div id="girar"></div>
+<script src="phaser.min.js"></script>
+<script src="assets/arte.js"></script>
+<script src="src/config.js"></script>
+<script src="src/progreso.js"></script>
+<script src="src/idiomas.js"></script>
+<script src="src/pantalla.js"></script>
+<script src="src/arte.js"></script>
+<script src="src/sonido.js"></script>
+<script src="src/celular.js"></script>
+<script src="src/interfaz.js"></script>
+<script src="src/oleadas.js"></script>
+<script src="src/partida.js"></script>
+<script src="src/menu.js"></script>
+<script src="src/hangar.js"></script>
+<script src="src/coleccion.js"></script>
+<script src="src/opciones.js"></script>
+<script src="src/enemigos.js"></script>
+<script src="src/efectos.js"></script>
+<script src="src/invocaciones.js"></script>
+<script src="src/juego.js"></script>
+<script src="src/tienda.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

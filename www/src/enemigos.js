@@ -1,0 +1,233 @@
+// Comportamiento de cada enemigo. e = enemigo, j = escena del juego, s = segundos del cuadro.
+// e.cfg = sus valores en config.js, e.dano = su daño ya con la oleada, e.radio = su tamaño, e.y0 = altura a la que se queda.
+// e.desviado = ya chocó con la nave: deja de buscarla y sigue de largo.
+const ABAJO = Math.PI / 2, HACIA = (e, j, dy = 0) => Math.atan2(j.nave.y - e.y - dy, j.nave.x - e.x);
+window.IA = {
+  // Baja (o sube, si está volviendo) y corrige de a poco hacia la nave.
+  perseguidor(e, j, s) {
+    const v = e.cfg.velocidad;
+    e.y += v * 1.25 * s * (e.sube ? -1 : 1);
+    const d = e.desviado ? Phaser.Math.Clamp(e.rx / 150, -1.6, 1.6) : Phaser.Math.Clamp(j.nave.x - e.x, -1, 1);
+    if (!e.desviado) e.x += d * v * 0.55 * s;
+    e.rotation = (e.sube ? -ABAJO : ABAJO) - d * 0.22 * (e.sube ? -1 : 1);
+  },
+  blindado(e, j, s) { IA.perseguidor(e, j, s); },
+  divisor(e, j, s) { const r = e.rotation; IA.perseguidor(e, j, s); e.rotation = r + 1.6 * s; },
+
+  // Baja en zigzag, en grupo y muy rápido.
+  enjambre(e, j, s) {
+    e.reloj += s;
+    e.y += e.cfg.velocidad * s;
+    e.x += Math.cos(e.reloj * 5) * 120 * s + (e.desviado ? 0 : Phaser.Math.Clamp(j.nave.x - e.x, -1, 1) * 40 * s);
+    e.rotation = ABAJO - Math.cos(e.reloj * 5) * 0.35;
+  },
+
+  // Se queda arriba, avisa y dispara hacia la nave. El artillero tira en abanico; el francotirador marca una línea y dispara por ahí.
+  tirador(e, j, s) {
+    const c = e.cfg, apunta = !(c.laser && e.estado === 'aviso');
+    if (apunta) e.rotation = HACIA(e, j);
+    if (e.estado !== 'aviso') IA.pasear(e, j, s);
+    e.reloj -= s;
+    if (e.reloj > 0 || !e.dentro) return;
+    if (e.estado === 'aviso') {
+      const n = c.balas || 1, a = e.rotation;
+      for (let i = 0; i < n; i++) j.balaEnemiga(e.x + Math.cos(a) * 28, e.y + Math.sin(a) * 28, a + (i - (n - 1) / 2) * 0.3, c.bala, e.dano);
+      e.estado = 'mover'; e.reloj = c.dispara;
+    } else { e.estado = 'aviso'; e.reloj = c.aviso; }
+  },
+  artillero(e, j, s) { IA.tirador(e, j, s); },
+  francotirador(e, j, s) { IA.tirador(e, j, s); },
+
+  // Va de lado a lado dejando minas que caen despacio.
+  minero(e, j, s) {
+    IA.pasear(e, j, s);
+    e.rotation += 1.5 * s; e.reloj -= s;
+    if (e.reloj <= 0 && e.dentro) { e.reloj = e.cfg.mina; j.minaEnemiga(e.x, e.y + 20, e.cfg.danoMina * e.dano / e.cfg.dano); }
+  },
+
+  // Cura a los que tiene cerca. Conviene destruirlo primero.
+  reparador(e, j, s) {
+    IA.pasear(e, j, s);
+    e.rotation += 0.8 * s; e.reloj -= s;
+    const curar = e.reloj <= 0;
+    if (curar) e.reloj = 1;
+    for (const o of j.enemigos) {
+      if (o === e || o.muerto || o.hp >= o.hpMax || o.grande || Math.hypot(o.x - e.x, o.y - e.y) > e.cfg.alcance) continue;
+      j.avisos.lineStyle(7, 0x7dff6a, 0.22).lineBetween(e.x, e.y, o.x, o.y).lineStyle(2, 0xe8ffe0, 0.8).lineBetween(e.x, e.y, o.x, o.y);
+      if (curar) o.hp = Math.min(o.hpMax, o.hp + Math.ceil(o.hpMax * e.cfg.cura));
+    }
+  },
+
+  // Se alinea con la nave, marca una línea y se lanza.
+  embestidor(e, j, s) {
+    const c = e.cfg;
+    e.rotation = e.sube ? -ABAJO : ABAJO; e.reloj -= s;
+    if (e.estado === 'aviso') { if (e.reloj <= 0) e.estado = 'embiste'; }
+    else if (e.estado === 'embiste') { e.y += c.embestida * s * (e.sube ? -CFG.regreso.embestida : 1); j.estela(e.x, e.y - 20, 0xff8a5a); }
+    else {
+      if (e.y < e.y0) e.y += c.velocidad * 1.6 * s;
+      const falta = j.nave.x - e.x;
+      e.x += Phaser.Math.Clamp(falta / 20, -1, 1) * c.velocidad * 1.3 * s;
+      if (e.y >= e.y0 && (Math.abs(falta) < 30 || e.reloj < -2.5)) { e.estado = 'aviso'; e.reloj = c.aviso; }
+    }
+  },
+
+  // Corre hacia la nave y, al llegar cerca, se enciende y explota en un círculo de balas.
+  kamikaze(e, j, s) {
+    const c = e.cfg, a = HACIA(e, j);
+    e.rotation += 3 * s;
+    if (e.estado === 'mecha') {
+      e.reloj -= s; j.avisos.fillStyle(CFG.color.peligro, 0.18).fillCircle(e.x, e.y, 95).lineStyle(4, CFG.color.peligro, 0.9).strokeCircle(e.x, e.y, 95 * (1 - Math.max(0, e.reloj) / c.mecha));
+      if (e.reloj <= 0) { j.reventar(e); }
+      return;
+    }
+    e.x += Math.cos(a) * c.velocidad * s; e.y += Math.sin(a) * c.velocidad * s;
+    if (e.dentro && Math.hypot(j.nave.x - e.x, j.nave.y - e.y) < 105) { e.estado = 'mecha'; e.reloj = c.mecha; }
+  },
+
+  // Persigue y cada tanto se vuelve intangible: ahí no recibe ni hace daño.
+  espectro(e, j, s) {
+    const c = e.cfg, a = HACIA(e, j);
+    e.reloj -= s;
+    if (e.reloj <= 0) { e.intangible = !e.intangible; e.reloj = e.intangible ? c.oculto : c.visible; }
+    e.transparente = Phaser.Math.Linear(e.transparente ?? 1, e.intangible ? 0.16 : 1, Math.min(1, 9 * s));
+    if (e.desviado) { e.soltado -= s; if (e.soltado <= 0) e.desviado = false; }      // tras chocar sigue recto un momento y vuelve a buscarla
+    else e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, a, 2.6 * s);
+    const v = c.velocidad * (e.intangible ? 1.35 : 1);
+    e.x += Math.cos(e.rotation) * v * s; e.y += Math.sin(e.rotation) * v * s;
+  },
+
+  // Choque con la nave: sale despedido hacia un costado, sin saltos, y ya no la persigue en esta pasada.
+  rebotar(e, j) {
+    const n = j.nave, dx = e.x - n.x, dy = e.y - n.y;
+    let lado = Math.abs(dx) > 3 ? Math.sign(dx) : Math.random() < 0.5 ? -1 : 1;
+    if (e.x < 80) lado = 1; else if (e.x > j.W - 80) lado = -1;      // contra el borde, hacia adentro
+    e.rx = lado * 430; e.ry = Phaser.Math.Clamp(dy * 5, -170, 170);
+    e.desviado = true; e.soltado = 1; e.lado = lado;
+    if (e.tipo === 'espectro') e.rotation = Math.atan2(Math.sin(e.rotation), lado * 1.2);
+  },
+  empujar(e, j, s) {      // el impulso del rebote se va apagando
+    if (!e.rx && !e.ry) return;
+    e.x = Phaser.Math.Clamp(e.x + e.rx * s, 24, j.W - 24); e.y += e.ry * s;
+    const f = Math.exp(-3.2 * s); e.rx *= f; e.ry *= f;
+    if (Math.abs(e.rx) < 6) e.rx = e.ry = 0;
+  },
+
+  pasear(e, j, s) {
+    if (e.y < e.y0) e.y += e.cfg.velocidad * 1.5 * s;
+    e.x += e.lado * e.cfg.velocidad * s;
+    if (e.x < 60) e.lado = 1; else if (e.x > j.W - 60) e.lado = -1;
+  },
+
+  // ---------- Capitanes y jefes ----------
+  // Todos entran, van de lado a lado y repiten una lista de ataques. Cada ataque: [cuántos pasos, segundos entre pasos, qué hace en cada paso].
+  grande(e, j, s, altura, ataques) {
+    const c = e.cfg, furia = e.furioso = j.p.dif.furia || e.hp < e.hpMax / 2;
+    if (e.y < altura && !e.libre) { e.y += 150 * s; return; }
+    if (!e.quietoAhora) { e.x += e.lado * c.velocidad * (furia ? 1.35 : 1) * s; const m = e.radio + 40; if (e.x < m) e.lado = 1; else if (e.x > j.W - m) e.lado = -1; }
+    e.reloj -= s;
+    if (e.reloj > 0) return;
+    if (!e.pasos) { e.turno = (e.turno + 1 + (Math.random() < 0.3 ? 1 : 0)) % ataques.length; e.pasos = e.total = ataques[e.turno][0]; }
+    const [, cada, hacer] = ataques[e.turno];
+    e.pasos--; hacer(e.total - 1 - e.pasos, furia);
+    e.reloj = e.pasos ? cada : c.pausa * (furia ? 0.65 : 1);
+  },
+
+  capitan(e, j, s) {
+    e.rotation = ABAJO;
+    IA.grande(e, j, s, 270, [
+      [6, 0.18, () => { const a = HACIA(e, j, 40); for (const d of [-34, 34]) j.balaEnemiga(e.x + d, e.y + 34, a, e.cfg.bala * 1.15, e.dano); }],
+      [2, 0.6, i => { for (let k = 0; k < 14; k++) j.balaEnemiga(e.x, e.y, (k + i * 0.5) * Math.PI / 7, e.cfg.bala * 0.7, e.dano); }],
+      [1, 0, () => { for (let k = -2; k <= 2; k++) j.crearEnemigo('enjambre', Phaser.Math.Clamp(e.x + k * 40, 40, j.W - 40), e.y + 60); }]
+    ]);
+  },
+
+  espina(e, j, s) {
+    e.rotation += 1.3 * s;
+    IA.grande(e, j, s, 270, [
+      [26, 0.09, i => { for (const k of [0, Math.PI]) j.balaEnemiga(e.x, e.y, i * 0.42 + k, e.cfg.bala, e.dano); }],
+      [5, 0.22, () => j.minaEnemiga(Phaser.Math.Between(60, j.W - 60), e.y + Phaser.Math.Between(0, 90), 2 * e.dano)],
+      [3, 0.5, i => { for (let k = 0; k < 10; k++) j.balaEnemiga(e.x, e.y, e.rotation + k * Math.PI / 5 + i * 0.3, e.cfg.bala * 0.85, e.dano); }]
+    ]);
+  },
+
+  // Embiste hasta el fondo, suelta un círculo de balas y vuelve a subir.
+  ariete(e, j, s) {
+    const c = e.cfg, furia = e.furioso = j.p.dif.furia || e.hp < e.hpMax / 2;
+    e.rotation = ABAJO; e.reloj -= s;
+    if (e.y < 230 && e.estado === 'mover') { e.y += 170 * s; return; }
+    if (e.estado === 'aviso') { if (e.reloj <= 0) e.estado = 'embiste'; }
+    else if (e.estado === 'embiste') {
+      e.y += c.embestida * s; j.estela(e.x, e.y - 50, 0xff6a4a, 1.8);
+      if (e.y > j.H - 130) { e.estado = 'vuelve'; j.temblar(0.012, 220); j.onda(e.x, e.y + 40, 170, 0xff9a6a); Sonido.tocar('explosion'); for (let k = 0; k < (furia ? 14 : 10); k++) j.balaEnemiga(e.x, e.y, Math.PI + k * Math.PI / ((furia ? 14 : 10) - 1), c.bala, e.dano / 3); }
+    } else if (e.estado === 'vuelve') { e.y -= 420 * s; if (e.y <= 235) { e.estado = 'mover'; e.reloj = c.pausa * (furia ? 0.5 : 1); } }
+    else {
+      const f = j.nave.x - e.x; e.x += Phaser.Math.Clamp(f / 30, -1, 1) * c.velocidad * (furia ? 1.4 : 1) * s;
+      if (e.reloj <= 0 && Math.abs(f) < 40) { e.estado = 'aviso'; e.reloj = c.aviso * (furia ? 0.75 : 1); }
+    }
+  },
+
+  prisma(e, j, s) {
+    e.rotation = ABAJO;
+    IA.grande(e, j, s, 270, [
+      [2, 0.7, (i, f) => IA.rayos(e, j, f ? 3 : 2)],
+      [4, 0.3, () => { for (const [x, y] of [[-50, -40], [50, -40], [-50, 40], [50, 40]]) j.balaEnemiga(e.x + x, e.y + y, Math.atan2(j.nave.y - e.y - y, j.nave.x - e.x - x), e.cfg.bala, e.dano); }],
+      [3, 0.35, i => { for (let k = -2; k <= 2; k++) j.balaEnemiga(e.x, e.y + 30, ABAJO + (k + (i % 2) * 0.5) * 0.34, e.cfg.bala * 0.9, e.dano); }]
+    ]);
+  },
+
+  emperatriz(e, j, s) {
+    e.rotation = ABAJO;
+    IA.grande(e, j, s, 290, [
+      [3, 0.45, () => { const a = HACIA(e, j, 70); for (let k = -2; k <= 2; k++) j.balaEnemiga(e.x, e.y + 70, a + k * 0.22, e.cfg.bala, e.dano); }],
+      [1, 0, (i, f) => IA.rayos(e, j, f ? 4 : 3)],
+      [2, 0.5, i => { for (let k = 0; k < 11; k++) j.balaEnemiga(e.x, e.y + 60, ABAJO + (k - 5 + i * 0.5) * 0.27, e.cfg.bala * 0.75, e.dano); }],
+      [1, 0, () => { for (const d of [-150, 0, 150]) j.crearEnemigo('perseguidor', Phaser.Math.Clamp(e.x + d, 40, j.W - 40), e.y + 40); }]
+    ]);
+  },
+
+  leviatan(e, j, s) {
+    e.vaiven = (e.vaiven || 0) + s; e.rotation = ABAJO + Math.sin(e.vaiven * 2.1) * 0.16;
+    if (e.y > 280) e.y += Math.cos(e.vaiven * 1.2) * 30 * s;
+    IA.grande(e, j, s, 290, [
+      [3, 0.85, () => { const n = 13, hueco = Phaser.Math.Between(1, n - 4); for (let k = 0; k < n; k++) if (k < hueco || k > hueco + 2) j.balaEnemiga((k + 0.5) * j.W / n, e.y + 40, ABAJO, e.cfg.bala * 0.85, e.dano); }],   // muro con un hueco
+      [22, 0.1, i => { for (let k = 0; k < 3; k++) j.balaEnemiga(e.x, e.y + 50, i * 0.27 + k * Math.PI * 2 / 3, e.cfg.bala * 0.9, e.dano); }],
+      [3, 0.4, () => { for (const d of [-0.5, 0.5]) j.balaEnemiga(e.x, e.y + 90, HACIA(e, j, 90) + d, e.cfg.bala * 0.95, e.dano, true); }]
+    ]);
+  },
+
+  coloso(e, j, s) {
+    e.rotation = ABAJO;
+    IA.grande(e, j, s, 280, [
+      [5, 0.26, () => { for (const d of [-1, 1]) for (const q of [-8, 8]) { const x = e.x + (94 * d + q) * e.escala, y = e.y + 60 * e.escala; j.balaEnemiga(x, y, Math.atan2(j.nave.y - y, j.nave.x - x), e.cfg.bala, e.dano); } }],
+      [7, 0.24, i => { const n = 7, izq = e.barre = i ? e.barre : Math.random() < 0.5; j.rayo((izq ? i : n - 1 - i) * j.W / n + j.W / n / 2, e.cfg.rayo * e.dano); }],    // barrido de rayos
+      [7, 0.14, () => j.minaEnemiga(Phaser.Math.Between(50, j.W - 50), e.y + Phaser.Math.Between(40, 120), 2 * e.dano)],
+      [2, 0.7, i => { for (let k = 0; k < 16; k++) j.balaEnemiga(e.x, e.y + 20, (k + i * 0.5) * Math.PI / 8, e.cfg.bala * 0.62, e.dano); }]
+    ]);
+  },
+
+  // Se teletransporta entre ataques.
+  oraculo(e, j, s) {
+    e.rotation += 0.5 * s; e.quietoAhora = true;
+    if (e.salta) {
+      e.salta -= s; e.transparente = Math.abs(e.salta - 0.35) / 0.35;
+      if (e.salta <= 0.35 && e.nx) { j.onda(e.x, e.y, 120, 0x8fb8ff); e.x = e.nx; e.y = e.ny; e.nx = 0; j.onda(e.x, e.y, 120, 0x8fb8ff); }
+      if (e.salta <= 0) { e.salta = 0; e.transparente = 1; }
+      return;
+    }
+    IA.grande(e, j, s, 280, [
+      [3, 0.4, i => { for (let k = 0; k < 16; k++) j.balaEnemiga(e.x, e.y, (k + i * 0.33) * Math.PI / 8, e.cfg.bala * (0.8 + i * 0.12), e.dano); }],
+      [4, 0.32, i => j.balaEnemiga(e.x, e.y, ABAJO + (i - 1.5) * 0.8, e.cfg.bala, e.dano, true)],
+      [1, 0, (i, f) => IA.rayos(e, j, f ? 4 : 3)],
+      [16, 0.1, i => { for (let k = 0; k < 4; k++) j.balaEnemiga(e.x, e.y, i * 0.2 + k * ABAJO, e.cfg.bala, e.dano); }]
+    ]);
+    if (!e.pasos && e.reloj > e.cfg.pausa * 0.6 - 0.02 && e.yaSalto !== e.turno) { e.yaSalto = e.turno; e.libre = true; e.salta = 0.7; e.nx = Phaser.Math.Between(120, j.W - 120); e.ny = Phaser.Math.Between(230, 400); }
+  },
+
+  // Columnas de rayos: una donde está la nave y el resto al azar, sin encimarse.
+  rayos(e, j, n) {
+    const an = CFG.rayoJefe.ancho, xs = [j.nave.x];
+    for (let k = 0; xs.length < n && k < 60; k++) { const x = Phaser.Math.Between(an / 2, j.W - an / 2); if (xs.every(o => Math.abs(o - x) > an * 1.05)) xs.push(x); }
+    for (const x of xs) j.rayo(x, e.cfg.rayo * e.dano);
+  }
+};
