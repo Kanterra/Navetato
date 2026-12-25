@@ -1,4 +1,4 @@
-package com.kanterra.navetato;
+package com.kanterra.spacedrone;
 
 import android.os.Build;
 import android.os.Bundle;

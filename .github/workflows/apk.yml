@@ -17,8 +17,8 @@ jobs:
       - run: ./preparar.sh ${{ github.run_number }}
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Navetato.apk
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk SpaceDrone.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Navetato-apk
-          path: Navetato.apk
+          name: SpaceDrone-apk
+          path: SpaceDrone.apk

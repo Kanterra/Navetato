@@ -11,7 +11,7 @@ class Menu extends Phaser.Scene {
 
     // Título con degradado y resplandor
     Arte.imagen(this, W / 2, H * 0.15, 'brillo', 5.5).setScale(5.5, 1.7).setTint(0x2f8fff).setAlpha(0.45).setBlendMode(1);
-    const t = titulo(this, W / 2, H * 0.15, 'NAVETATO', 118), g = t.context.createLinearGradient(0, 10, 0, 130);
+    const t = titulo(this, W / 2, H * 0.15, 'SPACEDRONE', 118), g = t.context.createLinearGradient(0, 10, 0, 130);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#8fe9ff'); g.addColorStop(0.52, '#2fa8f0'); g.addColorStop(1, '#1f5fd8');
     t.setFill(g).setStroke('#071226', 14);
     if (t.width > W - 30) t.setScale((W - 30) / t.width);
