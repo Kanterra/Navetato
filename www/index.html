@@ -12,7 +12,7 @@
   #juego { position: fixed; touch-action: none;
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   canvas { display: block; }
-  #girar, #carga { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  #girar { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: #070a16; color: #e8eefc; font: 800 22px 'Exo 2', system-ui, sans-serif; text-align: center; }
   #anuncio { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px;
     background: #10131f; color: #e8eefc; font: 700 17px 'Exo 2', system-ui, sans-serif; text-align: center; }
@@ -21,17 +21,22 @@
   #anuncio button { min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: #34405f; color: #fff; font: 800 18px 'Exo 2', system-ui, sans-serif; }
   #anuncio button.listo { background: #2f8f56; }
   #girar { display: none; }
-  #carga { z-index: 8; flex-direction: column; gap: 26px; background: radial-gradient(circle at 50% 42%, #16285a 0, #070a16 62%); transition: opacity .3s; }
-  #carga b { font: min(10.4vw, 58px) 'Russo One', system-ui, sans-serif; color: #fff; text-shadow: 0 0 28px #2f8fff99; }
-  #carga b span { color: #5ee0ff; }
+  #estudio, #carga { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .4s; }
+  #estudio { background: #070a16; }
+  #estudio b { font: min(10.4vw, 58px) 'Russo One', system-ui, sans-serif; color: #fff; animation: aparece .8s ease-out both; }
+  #estudio b i { font-style: normal; color: #d19a1c; }
+  #estudio b span { color: #6f9fcf; }
+  @keyframes aparece { from { opacity: 0; transform: scale(.93); } }
+  #carga { gap: 20px; background: radial-gradient(circle at 50% 42%, #16285a 0, #070a16 62%); }
+  #carga canvas { width: min(40vw, 200px); }
+  #carga b { font: 26px 'Russo One', system-ui, sans-serif; color: #e8eefc; }
   #barra { width: min(64vw, 380px); height: 12px; border-radius: 6px; background: #1a2342; overflow: hidden; }
   #avance { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2f8fff, #5ee0ff); transform: scaleX(.03); transform-origin: 0 50%; transition: transform .25s; }
-  #cargando { min-height: 1.3em; font-size: 17px; color: #a9b7da; }
 </style>
 </head>
 <body>
 <div id="juego"></div>
-<div id="carga"><b>IKBros<span>Studios</span></b><div id="barra"><div id="avance"></div></div><div id="cargando"></div></div>
+<div id="estudio"><b><i>IKB</i>ros<span>Studios</span></b></div>
 <div id="girar"></div>
 <script src="phaser.min.js"></script>
 <script src="assets/arte.js"></script>

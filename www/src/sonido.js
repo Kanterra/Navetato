@@ -3,8 +3,8 @@
 window.Sonido = {
   ctx: null, buffers: {}, ultimo: {}, pistas: {}, actual: null, quiere: null, bajo: false, mudo: false,
 
-  // Se llama en la pantalla de carga: fabrica todos los sonidos y las músicas antes de jugar. avisar(0 a 1) = cuánto falta.
-  async preparar(avisar) {
+  // Al abrir el juego: fabrica los sonidos y la música del menú. El resto de la música se hace en la pantalla de carga.
+  async preparar() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C || this.ctx) return;
     try {
@@ -13,10 +13,18 @@ window.Sonido = {
       this.gMusica = c.createGain(); this.gEfectos = c.createGain(); this.gDisparos = c.createGain();
       for (const g of [this.gMusica, this.gEfectos, this.gDisparos]) g.connect(salida);
       this.volumen();
-      this.crearEfectos(); avisar(0.15);
-      const l = ['menu', 'pelea', 'tienda', 'jefe', 'pelea2'];
-      for (const [i, n] of l.entries()) { await new Promise(f => setTimeout(f)); this.pistas[n] = await this.componer(n); if (this.quiere === n) this.sonarPista(n); avisar(0.15 + 0.85 * (i + 1) / l.length); }
+      this.crearEfectos();
+      this.pistas.menu = await this.componer('menu');
     } catch (e) { if (!this.gDisparos) this.ctx = null; }
+  },
+  async musicas(avisar) {   // avisar(0 a 1) = cuánto va
+    const l = ['pelea', 'tienda', 'jefe', 'pelea2'];
+    for (const [i, n] of l.entries()) {
+      if (!this.ctx) return;
+      await new Promise(f => setTimeout(f));
+      try { this.pistas[n] = await this.componer(n); } catch (e) { /* sigue sin esa música */ }
+      avisar((i + 1) / l.length);
+    }
   },
   iniciar() { if (this.ctx && this.ctx.state === 'suspended' && !document.hidden && !Anuncios.abierto) this.ctx.resume(); },   // los navegadores solo dejan sonar después del primer toque
 

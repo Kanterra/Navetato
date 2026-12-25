@@ -5,7 +5,7 @@ window.addEventListener('load', async () => {
     type: Phaser.AUTO, parent: 'juego', width: Pantalla.W * Pantalla.R, height: Pantalla.H * Pantalla.R, backgroundColor: CFG.color.fondo,
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
     input: { activePointers: 2 }, audio: { noAudio: true }, banner: false,
-    callbacks: { postBoot: j => Carga.empezar(j) }
+    callbacks: { postBoot: j => Carga.abrir(j) }
   });
   for (const [n, E] of Object.entries({ Menu, Hangar, Coleccion, Juego, Tienda, Opciones })) juego.scene.add(n, E, false);
 });

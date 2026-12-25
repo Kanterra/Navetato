@@ -76,7 +76,7 @@ window.Aplicacion = {
   },
   // Botón "atrás": cierra lo que está abierto, pausa la pelea o vuelve al menú. Desde el menú, sale.
   atras() {
-    if (Anuncios.abierto) return;
+    if (Anuncios.abierto || Carga.activa) return;
     const s = juego.scene, activa = n => s.isActive(n), e = n => s.getScene(n);
     if (activa('Opciones')) { Progreso.guardar(); s.stop('Opciones'); }
     else if (activa('Tienda')) { const t = e('Tienda'); if (t.detalle) { t.detalle = null; t.dibujar(); } else t.salir(); }

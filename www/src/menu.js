@@ -33,7 +33,7 @@ class Menu extends Phaser.Scene {
     const ir = (escena, datos) => () => {
       if (saliendo) return;
       saliendo = true; clearTimeout(this.espera);
-      Pantalla.preparar().then(() => { Pantalla.medir(); this.scene.start(escena, datos); });
+      Pantalla.preparar().then(() => { Pantalla.medir(); if (escena === 'Juego') Carga.partida(datos); else this.scene.start(escena, datos); });
     };
     const guardada = Progreso.leerPartida(), yb = H * 0.6, y1 = guardada ? yb + 112 : yb;
     if (guardada) {

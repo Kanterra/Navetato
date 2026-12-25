@@ -728,7 +728,7 @@ class Juego extends Phaser.Scene {
   opciones() { return [['Reiniciar', () => this.scene.restart(this.eleccion)], ['Cambiar de nave', () => this.scene.start('Hangar')], ['Menú', () => this.scene.start('Menu')]]; }
 
   pausar(forzar) {
-    if (this.estado === 'fin' || this.estado === 'tienda' || (forzar && this.pausado)) return;
+    if (Progreso.ensayo || this.estado === 'fin' || this.estado === 'tienda' || (forzar && this.pausado)) return;
     this.pausado = !this.pausado; this.dedo = null; Sonido.atenuar(this.pausado);
     if (this.pausado) this.abrirPausa(); else this.panel.destroy();
   }

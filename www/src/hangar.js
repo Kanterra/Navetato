@@ -75,7 +75,7 @@ class Hangar extends Phaser.Scene {
     if (abierta) UI.boton(this, W / 2, H - 56, 500, 86, this.seguro ? 'Empezar igual' : 'Despegar', () => {
       if (this.guardada && !this.seguro) { this.seguro = true; this.dibujar(); return; }
       Progreso.clase = this.elegida; Progreso.dificultad = this.dif; Progreso.infinito = this.infinito; Progreso.guardar();
-      this.scene.start('Juego', { clase: this.elegida, dificultad: this.dif, infinito: this.infinito });
+      Carga.partida({ clase: this.elegida, dificultad: this.dif, infinito: this.infinito });
     }, { principal: true, tam: 34 });
     else UI.boton(this, W / 2, H - 56, 500, 86, 'Nave bloqueada', () => {}, { color: 0x303a5c, tam: 28 });
   }
