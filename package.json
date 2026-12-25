@@ -1,12 +1,12 @@
 {
   "name": "spacedrone",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@capacitor/android": "^6.1.0",
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/core": "^6.1.0",
-    "@capacitor-community/admob": "^6.0.0"
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor-community/admob": "^8.0.0"
   },
-  "devDependencies": { "@capacitor/cli": "^6.1.0" }
+  "devDependencies": { "@capacitor/cli": "^8.0.0" }
 }
