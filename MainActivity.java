@@ -1,4 +1,4 @@
-package com.kanterra.spacedrone;
+package com.ikbrosstudios.spacedrone;
 
 import android.os.Build;
 import android.os.Bundle;
