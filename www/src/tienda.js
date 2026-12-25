@@ -7,6 +7,7 @@ class Tienda extends Phaser.Scene {
     this.juego = d.juego; this.p = d.juego.p; this.mensaje = '';
     const x = d.extra || {};      // al retomar una partida, las mismas mejoras y el mismo item de la caja
     this.opciones = x.opciones || null; this.botin = CFG.items.find(i => i.id === x.botin) || null;
+    Anuncios.reponer();
     this.moviendo = -1;     // torreta que se está cambiando de lugar
     this.detalle = null;    // ventana abierta: { torreta: i } o { item: id }
     this.dibujar(); this.cameras.main.fadeIn(200, 5, 8, 20);

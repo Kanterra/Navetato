@@ -1,23 +1,24 @@
 // Música y efectos. Todo se genera por código al empezar (no hay archivos de audio) y después solo se reproduce,
 // para no cargar al celular durante la partida.
 window.Sonido = {
-  ctx: null, buffers: {}, ultimo: {}, pistas: {}, actual: null, quiere: null, bajo: false,
+  ctx: null, buffers: {}, ultimo: {}, pistas: {}, actual: null, quiere: null, bajo: false, mudo: false,
 
-  // Los navegadores solo dejan sonar después del primer toque.
-  iniciar() {
-    if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
+  // Se llama en la pantalla de carga: fabrica todos los sonidos y las músicas antes de jugar. avisar(0 a 1) = cuánto falta.
+  async preparar(avisar) {
     const C = window.AudioContext || window.webkitAudioContext;
-    if (!C) return;
+    if (!C || this.ctx) return;
     try {
       const c = this.ctx = new C(), salida = c.createDynamicsCompressor();
       salida.connect(c.destination);
       this.gMusica = c.createGain(); this.gEfectos = c.createGain(); this.gDisparos = c.createGain();
       for (const g of [this.gMusica, this.gEfectos, this.gDisparos]) g.connect(salida);
       this.volumen();
-      this.crearEfectos();
-      (async () => { for (const n of ['menu', 'pelea', 'tienda', 'jefe', 'pelea2']) { this.pistas[n] = await this.componer(n); if (this.quiere === n) this.sonarPista(n); } })().catch(() => {});
-    } catch (e) { this.ctx = null; }
+      this.crearEfectos(); avisar(0.15);
+      const l = ['menu', 'pelea', 'tienda', 'jefe', 'pelea2'];
+      for (const [i, n] of l.entries()) { await new Promise(f => setTimeout(f)); this.pistas[n] = await this.componer(n); if (this.quiere === n) this.sonarPista(n); avisar(0.15 + 0.85 * (i + 1) / l.length); }
+    } catch (e) { if (!this.gDisparos) this.ctx = null; }
   },
+  iniciar() { if (this.ctx && this.ctx.state === 'suspended' && !document.hidden && !Anuncios.abierto) this.ctx.resume(); },   // los navegadores solo dejan sonar después del primer toque
 
   volumen() {   // de 0 a 10. La curva cuadrática se siente pareja al oído.
     if (!this.ctx) return;
@@ -30,6 +31,7 @@ window.Sonido = {
 
   // ---------- Efectos ----------
   tocar(n, tono = 1, vol = 1) {
+    if (this.mudo) return;
     const b = this.buffers[n], c = this.ctx;
     if (!b || c.state !== 'running' ) return;
     const t = c.currentTime;
@@ -85,7 +87,7 @@ window.Sonido = {
 
   // ---------- Música ----------
   musica(n) {   // cambia de pista con un fundido. null = silencio
-    if (this.quiere === n) return;
+    if (this.mudo || this.quiere === n) return;
     this.quiere = n;
     if (this.actual && this.ctx) {
       const a = this.actual, t = this.ctx.currentTime;
@@ -125,26 +127,41 @@ window.Sonido = {
 
   async componer(nombre) {
     const p = this.partituras[nombre], sr = 22050, paso = 60 / p.bpm / 4, dura = p.acordes.length * 16 * paso, cola = 1.5;
-    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new O(1, Math.ceil((dura + cola) * sr), sr);
-    const total = c.createGain(); total.gain.value = p.vol; total.connect(c.destination);
-    const ruido = c.createBuffer(1, sr * 0.3, sr), r = ruido.getChannelData(0); for (let i = 0; i < r.length; i++) r[i] = Math.random() * 2 - 1;
-    const nota = (t, midi, d, tipo, vol, corte, ataque = 0.005, desafina = 0) => {
-      const o = c.createOscillator(), g = c.createGain(), filtra = tipo === 'sawtooth' || tipo === 'square', f = filtra ? c.createBiquadFilter() : g;
-      o.type = tipo; o.frequency.value = 440 * 2 ** ((midi - 69) / 12); o.detune.value = desafina; if (filtra) { f.frequency.value = corte; f.connect(g); }
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + ataque); g.gain.setValueAtTime(vol, Math.max(t + ataque, t + d * 0.6)); g.gain.linearRampToValueAtTime(0, t + d + 0.03);
-      o.connect(f); g.connect(total); o.start(t); o.stop(t + d + 0.05);
+    // La música se calcula muestra por muestra: armarla con nodos de audio tardaba más de 20 segundos y trababa el juego.
+    const n = Math.floor(dura * sr), d = new Float32Array(Math.ceil((dura + cola) * sr)), PI2 = Math.PI * 2, V = p.vol;
+    const ruido = Float32Array.from({ length: Math.ceil(sr * 0.3) }, () => Math.random() * 2 - 1);
+    // Suaviza el salto de las ondas cuadrada y sierra, para que no chillen.
+    const salto = (f, q) => f < q ? (f /= q, f + f - f * f - 1) : f > 1 - q ? (f = (f - 1) / q, f * f + f + f + 1) : 0;
+    const filtro = (corte, alto) => {   // pasabajos o pasaaltos de segundo orden
+      const w = PI2 * Math.min(corte, sr * 0.49) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * 1.122), a0 = 1 + al, k = alto ? (1 + c) / 2 : (1 - c) / 2;
+      return [k / a0, (alto ? -2 : 2) * k / a0, -2 * c / a0, (1 - al) / a0];
     };
-    const golpe = (t, d, vol, corte) => {
-      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-      s.buffer = ruido; f.type = 'highpass'; f.frequency.value = corte; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      s.connect(f).connect(g).connect(total); s.start(t); s.stop(t + d);
+    const nota = (t, midi, largo, tipo, vol, corte, ataque = 0.005, desafina = 0) => {
+      const q = 440 * 2 ** ((midi - 69) / 12 + desafina / 1200) / sr, i0 = Math.round(t * sr), N = Math.min(d.length - i0, Math.ceil((largo + 0.03) * sr));
+      const at = ataque * sr, baja = Math.max(ataque, largo * 0.6) * sr, fin = (largo + 0.03) * sr, sierra = tipo === 'sawtooth', filtra = sierra || tipo === 'square', [b0, b1, a1, a2] = filtro(corte), G = vol * V * (filtra ? 0.95 : 1);
+      let f = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < N; i++) {
+        let v;
+        if (sierra) { const h = f < 0.5 ? f + 0.5 : f - 0.5; v = 2 * h - 1 - salto(h, q); }
+        else if (filtra) { const h = f < 0.5 ? f + 0.5 : f - 0.5; v = (f < 0.5 ? 1 : -1) + salto(f, q) - salto(h, q); }
+        else v = f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4;
+        if (filtra) { const y = b0 * (v + x2) + b1 * x1 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; v = y; }
+        d[i0 + i] += v * G * (i < at ? i / at : i < baja ? 1 : (fin - i) / (fin - baja));
+        f += q; if (f >= 1) f -= 1;
+      }
+    };
+    const golpe = (t, largo, vol, corte) => {
+      const i0 = Math.round(t * sr), N = Math.min(d.length - i0, ruido.length, Math.round(largo * sr)), [b0, b1, a1, a2] = filtro(corte, true), k = (0.001 / vol) ** (1 / (largo * sr));
+      let g = vol * V * 0.75, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < N; i++) { const v = ruido[i], y = b0 * (v + x2) + b1 * x1 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; d[i0 + i] += y * g; g *= k; }
     };
     const bombo = (t, vol) => {
-      const o = c.createOscillator(), g = c.createGain();
-      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-      o.connect(g).connect(total); o.start(t); o.stop(t + 0.24);
+      const i0 = Math.round(t * sr), N = Math.round(0.24 * sr), k = (0.001 / vol) ** (1 / (0.22 * sr)), kf = (42 / 150) ** (1 / (0.12 * sr));
+      let g = vol * V, fr = 150, f = 0;
+      for (let i = 0; i < N; i++) { d[i0 + i] += Math.sin(f) * g; f += PI2 * fr / sr; if (i < 0.12 * sr) fr *= kf; if (i < 0.22 * sr) g *= k; }
     };
-    p.acordes.forEach((a, k) => {
+    for (const [k, a] of p.acordes.entries()) {
+      if (k % 4 === 3) await new Promise(f => setTimeout(f));      // deja respirar a la pantalla de carga
       const t0 = k * 16 * paso, raiz = a[0] - (a[0] > 54 ? 24 : 12);
       if (p.ritmo === 'salto') {
         for (let i = 0; i < 16; i++) {
@@ -175,10 +192,9 @@ window.Sonido = {
         if (!suave) nota(t0 + i * paso, n, l * paso, 'sawtooth', 0.035, 2200, 0.01, 9);
         nota(t0 + (i + 3) * paso, n, l * paso * 0.7, 'triangle', suave ? 0.03 : 0.022, 1800, 0.01);   // eco
       }
-    });
-    const lleno = await c.startRendering(), n = Math.floor(dura * sr), bucle = this.ctx.createBuffer(1, n, sr), d = bucle.getChannelData(0), o = lleno.getChannelData(0);
-    d.set(o.subarray(0, n));
-    for (let i = n; i < o.length; i++) d[i - n] += o[i];      // lo que resuena al final se suma al principio: el bucle no se corta
+    }
+    for (let i = n; i < d.length; i++) d[i - n] += d[i];      // lo que resuena al final se suma al principio: el bucle no se corta
+    const bucle = this.ctx.createBuffer(1, n, sr); bucle.getChannelData(0).set(d.subarray(0, n));
     return bucle;
   }
 };

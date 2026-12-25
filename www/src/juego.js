@@ -45,7 +45,7 @@ class Juego extends Phaser.Scene {
     this.estado = 'pelea';           // pelea → cierre → tienda → pelea … ; botin y fin al vencer al jefe
     this.queda = o.dura; this.pasado = 0; this.proximo = o.final ? 4.5 : 0.8;
     this.recargas = p.lugares.map((_, i) => 0.2 + i * 0.1); this.escudos = p.lugares.map(() => 0);
-    this.dedo = null; this.quieta = 0; this.ubicarNave();
+    this.dedo = null; this.quieta = 0; this.golpeado = false; this.cristal = p.regla === 'cristal'; this.lento = 0; this.relojRayos = 2; this.ubicarNave();
     p.hp = p.hpMax; p.curando = 0; this.refrescar();     // cada oleada empieza con todo el HP, la nave y sus drones
     this.vestirNave(); this.repararAliados(); this.cambiarZona(o.n);
     this.tOleada.setText(T('Oleada {0}', o.n) + (p.infinito ? ' ∞' : ''));
@@ -67,6 +67,7 @@ class Juego extends Phaser.Scene {
   }
 
   cerrarOleada() {   // desaparecen los enemigos y quedan unos segundos para juntar piezas
+    if (!this.golpeado) this.p.sinGolpes++;
     this.estado = 'cierre'; this.queda = 2.8;
     this.limpiarCampo();
     this.cartel('¡Oleada superada!', '#8df07a'); Sonido.tocar('oleada'); Sonido.musica(this.p.oleada > 10 ? 'pelea2' : 'pelea');
@@ -85,6 +86,7 @@ class Juego extends Phaser.Scene {
     while (this.balas.length) this.guardar(this.balas, 0);
     const extra = Math.max(0, p.total.cosecha) + (p.tiene('banco') ? Math.min(20, Math.floor(p.piezas * 0.1)) * p.tiene('banco') : 0);
     p.piezas += extra; p.juntadas += extra; p.recalcularPiezas();
+    if (p.regla === 'ingeniera' && p.oleada % p.clase.cada === 0) p.cofres.push(0);
     while (this.cofres.length) { p.cofres.push(1); this.guardar(this.cofres, 0); }   // la caja que quedó sin agarrar no se pierde
     Progreso.anotarInfinito(p); Progreso.guardar();
     p.hp = p.hpMax;
@@ -149,7 +151,7 @@ class Juego extends Phaser.Scene {
     for (const f of this.fuegos) { f.setPosition(n.x + f.getData('x') * cubre, n.y + 21).setAlpha(n.alpha); f.setScale(0.5 + Math.random() * 0.22 + Math.max(0, -fy * parte / s / 1800), 0.75); }
     this.halo.setPosition(n.x, n.y + 6).setScale(1.05 + Math.sin(this.time.now / 180) * 0.05).setAlpha(this.doble > 0 ? 0.85 : 0.3 + this.calor * 0.5);
     p.lugares.forEach((l, i) => { const a = this.armas[i]; a.x = n.x + l.x * cubre; a.y = n.y + l.y; a.alpha = n.alpha; });
-    this.burbuja.setPosition(n.x, n.y).setVisible(this.escudoListo() >= 0).setAlpha(0.55 + Math.sin(this.time.now / 200) * 0.2);
+    this.burbuja.setPosition(n.x, n.y).setVisible(this.cristal || this.escudoListo() >= 0).setAlpha(0.55 + Math.sin(this.time.now / 200) * 0.2);
   }
 
   // ---------- Interfaz ----------
@@ -234,7 +236,13 @@ class Juego extends Phaser.Scene {
   reglas(s) {
     const p = this.p, c = p.clase;
     this.calor = p.regla === 'calentando' ? Math.min(1, this.calor + c.sube / c.tope * s) : 0;
-    this.doble = Math.max(0, this.doble - s);
+    this.doble = Math.max(0, this.doble - s); this.lento = Math.max(0, this.lento - s);
+    if (p.regla === 'tormenta' && (this.relojRayos -= s) <= 0) {
+      const n = this.nave, l = this.enemigos.filter(e => !e.muerto && !e.intangible && e.dentro).sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y)).slice(0, c.rayos);
+      this.relojRayos = l.length ? c.cada : 0.3;
+      for (const e of l) { this.chispazos.push({ x: e.x + Phaser.Math.Between(-60, 60), y: -10, x2: e.x, y2: e.y, vida: 0.22, color: 0xb48aff }); this.danar(e, this.danoEfecto('tormenta'), { seco: true }); }
+      if (l.length) Sonido.tocar('d_electrica', 0.7, 1.6);
+    }
     if (p.tiene('agujero')) {
       this.relojAgujero -= s;
       if (this.relojAgujero <= 0) {
@@ -252,7 +260,7 @@ class Juego extends Phaser.Scene {
   }
   danoEfecto(k) { return CFG.efectos[k] * this.p.poder * (1 + 0.12 * (Math.min(this.p.oleada, 30) - 1)); }
   get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? 0.4 * p.tiene('furia') : 0); }
-  get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + 0.35 * p.tiene('ancla') : 1); }
+  get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (p.regla === 'furiosa' ? 1 + p.clase.tope * (1 - p.hp / p.hpMax) : 1) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + 0.35 * p.tiene('ancla') : 1); }
 
   // ---------- Torretas ----------
   disparar(s) {
@@ -327,7 +335,7 @@ class Juego extends Phaser.Scene {
   balaEnemiga(x, y, a, v, dano, guiada) {
     if (this.balasEnemigas.length > 190) return;
     const b = this.sacar(guiada ? 'balaGuiada' : 'balaEnemiga', x, y, 10);
-    b.a = a; b.v = v; b.dano = dano; b.guiada = guiada ? 3.2 : 0; b.edad = 0;
+    b.a = a; b.v = v * (this.p.regla === 'cronos' ? this.p.clase.balas : 1); b.dano = dano; b.guiada = guiada ? 3.2 : 0; b.edad = 0;
     this.balasEnemigas.push(b);
   }
 
@@ -371,7 +379,7 @@ class Juego extends Phaser.Scene {
         e.fuego -= s; e.quema = (e.quema || 0) - s; this.estela(e.x, e.y - e.radio * 0.5, 0xff7a2a, e.radio / 16);
         if (e.quema <= 0) { e.quema = 0.5; this.danar(e, e.danoFuego, { seco: true }); if (e.muerto) continue; }
       }
-      IA[e.tipo](e, this, s * (e.hielo > 0 ? (e.grande ? 0.85 : 0.5) : 1));
+      IA[e.tipo](e, this, s * (this.lento > 0 ? p.clase.freno : 1) * (e.hielo > 0 ? (e.grande ? 0.85 : 0.5) : 1));
       IA.empujar(e, this, s);
       if (e.muerto) continue;
       if (!e.dentro) e.dentro = e.y > 30 && e.y < this.H;
@@ -399,7 +407,7 @@ class Juego extends Phaser.Scene {
       const llega = e.radio + CFG.nave.radio + (p.choque ? 14 * p.tamano : 0);
       if (e.choque <= 0 && !e.intangible && Math.hypot(e.x - n.x, e.y - n.y) < llega) {
         e.choque = 0.4;
-        this.recibirDano(e.dano);
+        this.recibirDano(e.dano * (p.regla === 'embiste' ? p.clase.recibe : 1));
         if (this.estado === 'fin') return;
         if (p.choque) this.danar(e, p.choque, {});
         if (e.muerto) continue;
@@ -446,6 +454,8 @@ class Juego extends Phaser.Scene {
   danar(e, dano, o) {
     if (e.muerto || this.vencido) return;
     const p = this.p, ignora = o.critico && p.regla === 'trofeos';
+    if (p.regla === 'glacial' && e.hielo > 0) dano *= 1 + p.clase.dano;
+    if (p.regla === 'lejania') dano *= Phaser.Math.Linear(p.clase.cerca, p.clase.lejos, Phaser.Math.Clamp((Math.hypot(e.x - this.nave.x, e.y - this.nave.y) - 120) / 520, 0, 1));
     const d = Partida.reducir(dano * (e.grande ? 1 + p.total.danoJefe : 1) * (e.grande && this.ola.final ? 1 + Math.max(0, this.pasado - CFG.oleadas.jefeFinal.seDebilita) / 40 : 1), ignora ? 0 : e.cfg.defensa);
     e.hp -= d; e.destello = 0.06;
     this.numero(e.x, e.y - e.radio * 0.6, d, o.critico ? 0xffd84a : o.seco ? 0xff9a4a : 0xffffff, o.critico);
@@ -474,6 +484,8 @@ class Juego extends Phaser.Scene {
     }
     if (c.divide) for (let k = 0; k < c.divide; k++) this.crearEnemigo('enjambre', x + (k - 1) * 30, y).y0 = y;
     if (c.mecha) for (let k = 0; k < 6; k++) this.balaEnemiga(x, y, k * Math.PI / 3 + 0.3, c.bala * 0.7, e.dano / 2);
+    if (p.regla === 'vampira' && p.bajas % p.clase.cada === 0 && p.hp < p.hpMax) { p.hp++; this.numero(this.nave.x, this.nave.y - 30, '+1', 0x8df07a); }
+    if (p.regla === 'ignea' && e.fuego > 0) for (const o of this.enemigos) if (!o.muerto && !o.grande && !(o.fuego > 0) && Math.hypot(o.x - x, o.y - y) < p.clase.radio) { o.fuego = 3; o.danoFuego = e.danoFuego; }
     if (p.regla === 'cadena') this.pendientes.push({ t: 0.09, x, y, r: p.clase.radio * p.tamano, d: Math.min(e.hpMax, 60 * this.ola.hp) * p.clase.parte });
     if (p.tiene('tesla') && ++this.cuentaTesla >= 10) {
       this.cuentaTesla = 0; Sonido.tocar('d_electrica', 0.8, 1.6);
@@ -531,7 +543,8 @@ class Juego extends Phaser.Scene {
       if (!b) continue;
       b.edad += s;
       if (b.guiada > 0) { b.guiada -= s; b.a = Phaser.Math.Angle.RotateTo(b.a, Math.atan2(n.y - b.y, n.x - b.x), 1.25 * s); this.estela(b.x, b.y, 0xff5ad0, 0.4); if (b.guiada <= 0) b.v *= 1.2; }
-      b.x += Math.cos(b.a) * b.v * s; b.y += Math.sin(b.a) * b.v * s;
+      const sb = this.lento > 0 ? s * this.p.clase.freno : s;
+      b.x += Math.cos(b.a) * b.v * sb; b.y += Math.sin(b.a) * b.v * sb;
       let toca = Math.hypot(b.x - n.x, b.y - n.y) < 11 + CFG.nave.radio && this.recibirDano(b.dano);
       if (this.estado === 'fin') return;
       if (this.balasEnemigas[i] !== b) continue;     // la cápsula de escape borra todas las balas
@@ -661,11 +674,15 @@ class Juego extends Phaser.Scene {
     const p = this.p, n = this.nave, e = this.escudoListo(), esquiva = e < 0 && Math.random() < p.esquiva;
     if (e >= 0) { this.escudos[e] = p.recargaEscudo(p.torretas[e]); this.onda(n.x, n.y, 75, 0x6fc8ff); }
     if (esquiva && p.regla === 'espectral') { this.doble = p.clase.dura; this.onda(n.x, n.y, 90, 0xc9b8ff); }
-    const d = e >= 0 || esquiva ? 0 : Partida.sortearDano(dano + p.tiene('maldito'), p.defensa);
+    const frena = e < 0 && !esquiva && this.cristal;
+    if (frena) { this.cristal = false; this.onda(n.x, n.y, 110, 0xffa8e8); this.chispas(n.x, n.y, 16, 0xffc8f4); }
+    const d = e >= 0 || esquiva || frena ? 0 : Partida.sortearDano(dano + p.tiene('maldito'), p.defensa);
     p.hp -= d; this.invulnerable = CFG.nave.invulnerable;
     this.numero(n.x, n.y - 30, d ? '-' + d : '0', d ? 0xff8a9f : 0x9fc4ff, d > 1);   // 0 = lo frenó la defensa, la esquiva o el escudo
     Sonido.tocar(d ? 'dano' : 'freno');
     if (d) {
+      this.golpeado = true;
+      if (p.regla === 'cronos') { this.lento = p.clase.lento; this.onda(n.x, n.y, 420, 0xffe6a0, 0.6); }
       this.temblar(0.009, 140); this.golpeRojo.alpha = 0.75; this.chispas(n.x, n.y, 10, 0xff6a80); this.calor = 0;
       if (p.regla === 'caparazon') this.explotar(n.x, n.y, 150 * p.tamano, (p.clase.onda + p.clase.ondaDefensa * p.defensa) * p.poder, false);
       if (p.tiene('pulso')) this.explotar(n.x, n.y, 140 * p.tamano, this.danoEfecto('pulso') * p.tiene('pulso'), false);

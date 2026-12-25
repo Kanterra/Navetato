@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Navetato</title>
-<meta name="claude:search" content="Juego de naves roguelike para celular y PC, en pantalla vertical. La nave se mueve en todas direcciones y sus torretas disparan solas. Se eligen naves con reglas propias, 3 dificultades y campaña de 20 oleadas o modo infinito, con capitanes, jefes, niveles, tienda de torretas e items. Gráficos con aspecto 3D, estilo arcade.">
+<meta name="claude:search" content="Juego de naves roguelike para celular y PC, en pantalla vertical. La nave se mueve en todas direcciones y sus torretas disparan solas. Se eligen 24 naves con reglas propias, 3 dificultades y campaña de 20 oleadas o modo infinito, con capitanes, jefes, niveles, tienda de torretas e items. Gráficos con aspecto 3D, estilo arcade.">
 <link rel="stylesheet" href="assets/letras.css">
 <style>
   html, body { margin: 0; height: 100%; background: #070a16; overflow: hidden; overscroll-behavior: none; }
@@ -21,12 +21,17 @@
   #anuncio button { min-height: 52px; padding: 0 28px; border: 0; border-radius: 12px; background: #34405f; color: #fff; font: 800 18px 'Exo 2', system-ui, sans-serif; }
   #anuncio button.listo { background: #2f8f56; }
   #girar { display: none; }
-  #carga { font: 40px 'Russo One', system-ui, sans-serif; color: #5ee0ff; }
+  #carga { z-index: 8; flex-direction: column; gap: 26px; background: radial-gradient(circle at 50% 42%, #16285a 0, #070a16 62%); transition: opacity .3s; }
+  #carga b { font: min(10.4vw, 58px) 'Russo One', system-ui, sans-serif; color: #fff; text-shadow: 0 0 28px #2f8fff99; }
+  #carga b span { color: #5ee0ff; }
+  #barra { width: min(64vw, 380px); height: 12px; border-radius: 6px; background: #1a2342; overflow: hidden; }
+  #avance { height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2f8fff, #5ee0ff); transform: scaleX(.03); transform-origin: 0 50%; transition: transform .25s; }
+  #cargando { min-height: 1.3em; font-size: 17px; color: #a9b7da; }
 </style>
 </head>
 <body>
 <div id="juego"></div>
-<div id="carga">NAVETATO</div>
+<div id="carga"><b>IKBros<span>Studios</span></b><div id="barra"><div id="avance"></div></div><div id="cargando"></div></div>
 <div id="girar"></div>
 <script src="phaser.min.js"></script>
 <script src="assets/arte.js"></script>
@@ -49,6 +54,7 @@
 <script src="src/invocaciones.js"></script>
 <script src="src/juego.js"></script>
 <script src="src/tienda.js"></script>
+<script src="src/carga.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ class Partida {
     this.clase = CFG.clases.find(c => c.id === clase) || CFG.clases[0]; this.regla = this.clase.regla;
     this.dificultad = dificultad || 0; this.dif = CFG.dificultades[this.dificultad]; this.infinito = !!infinito;
     this.oleada = 1; this.bolsas = { jefes: [], capitanes: [] };
-    this.piezas = CFG.piezas.inicio; this.juntadas = 0; this.bajas = 0; this.tiempo = 0; this.maxInvocadas = 0;
+    this.piezas = this.clase.piezas || CFG.piezas.inicio; this.sinGolpes = 0; this.juntadas = 0; this.bajas = 0; this.tiempo = 0; this.maxInvocadas = 0;
     this.nivel = 1; this.exp = 0; this.porElegir = 0;
     this.cofres = [];       // rareza mínima de cada item que soltó un jefe
     this.items = []; this.efectos = {};      // efectos: nombre → cuántos items lo dan
@@ -26,6 +26,9 @@ class Partida {
     if (this.regla === 'versatil') { const n = new Set(this.torretas.filter(x => x).map(x => CFG.torretas[x.tipo].familia)).size; t.dano += c.dano * n; t.cadencia += c.cadencia * n; }
     if (this.regla === 'caparazon') { t.dano += c.dano * Math.max(0, this.defensa); t.esquiva = 0; }
     if (this.regla === 'trofeos') t.dano += c.dano * this.trofeos;
+    if (this.regla === 'trebol') t.dano += c.dano * Math.max(0, t.suerte);
+    if (this.regla === 'coleccion') t.dano += c.dano * new Set(this.items).size;
+    if (this.regla === 'madre') t.invMax++;
     this.recalcularPiezas();
   }
   recalcularPiezas() { this.bonusPiezas = this.regla === 'chatarra' ? Math.min(this.clase.tope, Math.floor(this.piezas / this.clase.cadaPiezas) * 0.01) : 0; }
@@ -43,22 +46,23 @@ class Partida {
   get hpMax() {
     let extra = this.total.hp;
     if (this.regla === 'espectral') extra = this.clase.da.hp + (extra - this.clase.da.hp) * (extra > this.clase.da.hp ? 0.5 : 1);
-    return Math.max(1, Math.round(CFG.nave.hp + extra + this.sumaBlindaje('hp')));
+    const hp = Math.max(1, Math.round(CFG.nave.hp + extra + this.sumaBlindaje('hp')));
+    return this.regla === 'cristal' ? Math.min(this.clase.tope, hp) : hp;
   }
   get defensa() { return Math.round(CFG.nave.defensa + this.total.defensa + this.sumaBlindaje('defensa')); }
-  get choque() { return Math.round((this.sumaBlindaje('choque') + this.total.choque) * this.poder); }
+  get choque() { return Math.round((this.sumaBlindaje('choque') + this.total.choque) * this.poder * (this.regla === 'embiste' ? 1 + this.clase.crece * (this.oleada - 1) : 1)); }
   get poder() { return Math.max(0.1, 1 + this.total.dano + this.bonusPiezas); }
   get velocidad() { return CFG.nave.velocidad * Math.min(CFG.nave.velocidadTope, Math.max(0.5, 1 + this.total.velocidad)); }
   get iman() { return CFG.nave.iman * (1 + this.total.iman); }
   get tamano() { return Math.max(0.4, 1 + this.total.tamano); }
   get esquiva() { return Math.min(this.regla === 'espectral' ? this.clase.tope : CFG.esquivaMax, this.total.esquiva); }
-  tiene(efecto) { return this.efectos[efecto] || 0; }
+  tiene(efecto) { return (this.efectos[efecto] || 0) + (this.clase.efectos && this.clase.efectos[efecto] || 0); }   // de los items y de la nave
   danoDe(t) {
     const c = CFG.torretas[t.tipo];
     return Math.max(1, Math.round((c.dano + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * CFG.porNivel[t.nivel - 1] * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1)));
   }
   hpDe(t) { return Math.max(1, Math.round((CFG.torretas[t.tipo].hp + this.total.invHpFijo) * (1 + 0.7 * (t.nivel - 1)) * (1 + this.total.invHp))); }
-  maximoDe(t) { return CFG.torretas[t.tipo].maximo + t.nivel - 1 + this.total.invMax; }
+  maximoDe(t) { return CFG.torretas[t.tipo].maximo + (t.nivel > 2 ? 1 : 0) + this.total.invMax; }
   cadaDe(t) { return CFG.torretas[t.tipo].cada / Math.max(0.2, 1 + this.total.cadencia); }
   recargaEscudo(t) { return CFG.torretas.escudo.escudo / (1 + 0.45 * (t.nivel - 1)); }
   // Velocidad de ataque de las naves invocadas: la suya entera y la mitad de la general
@@ -92,9 +96,12 @@ class Partida {
   // ---- Rareza ----
   // 0 = común … 3 = legendario. Mejora con las oleadas y la suerte.
   sortearRareza(minima = 0) {
-    const s = 1 + Math.max(-0.9, this.total.suerte), o = Math.min(this.oleada, 25), r = Math.random();
-    const p4 = Math.max(0, o - 4) * 0.008 * s, p3 = p4 + Math.max(0, o - 1) * 0.02 * s, p2 = p3 + (0.12 + 0.03 * o) * s;
-    return Math.max(minima, r < p4 ? 3 : r < p3 ? 2 : r < p2 ? 1 : 0);
+    const [raro, epico, legendario] = this.probabilidades(), r = Math.random();
+    return Math.max(minima, r < legendario ? 3 : r < legendario + epico ? 2 : r < legendario + epico + raro ? 1 : 0);
+  }
+  probabilidades() {   // de raro, épico y legendario
+    const s = Math.max(0, this.total.suerte);
+    return CFG.azar.map(a => Math.min(a.tope, a.base + a.sube * Math.max(0, this.oleada - a.desde)) * (1 + a.suerte * s));
   }
 
   // ---- Experiencia ----
@@ -131,7 +138,7 @@ class Partida {
     const n = v => (v > 0 ? '+' : '−') + Math.abs(v), q = v => n(Math.round(v * 100)) + '%';
     const f = { hp: v => T('{0} HP máximo', n(v)), defensa: v => T('{0} defensa', n(v)), danoFijo: v => T('{0} daño por disparo', n(v)), dano: v => T('{0} daño', q(v)), cadencia: v => T('{0} vel. de ataque', q(v)),
       tamano: v => T('{0} tamaño de ataque', q(v)), critico: v => T('{0} crítico', q(v)), regen: v => T('{0} HP por minuto', n(Math.round(v * 60))), robo: v => T('{0} robo de vida', q(v)),
-      esquiva: v => T('{0} esquiva', q(v)), velocidad: v => T('{0} velocidad de movimiento', n(Math.round(v * 100))), suerte: v => T('{0} suerte', n(Math.round(v * 100))), iman: v => T('{0} alcance del imán', n(Math.round(v * CFG.nave.iman))), cosecha: v => T('{0} piezas por oleada', n(v)), exp: v => T('{0} experiencia', q(v)),
+      esquiva: v => T('{0} esquiva', q(v)), velocidad: v => T('{0} velocidad de movimiento', n(Math.round(v * 100))), suerte: v => T('{0} suerte', n(v)), iman: v => T('{0} alcance del imán', n(Math.round(v * CFG.nave.iman))), cosecha: v => T('{0} piezas por oleada', n(v)), exp: v => T('{0} experiencia', q(v)),
       perfora: v => T('Las balas atraviesan {0}', n(v)), danoJefe: v => T('{0} daño a jefes', q(v)), descuento: v => T('{0} en precios', q(-v)), choque: v => T('{0} daño al chocar', n(v)),
       invDanoFijo: v => T('{0} daño de invocadas', n(v)), invHpFijo: v => T('{0} HP de invocadas', n(v)), invCadencia: v => T('{0} vel. de ataque de invocadas', q(v)),
       invDano: v => T('{0} daño de invocadas', q(v)), invHp: v => T('{0} HP de invocadas', q(v)), invMax: v => T('{0} invocada por torreta', n(v)) };
@@ -154,9 +161,9 @@ class Partida {
     const t = this.total, q = v => Math.round(v * 100) + '%', sig = Math.sign, n = v => Math.round(v * 100), mas = (fijo, por) => fijo ? `${fijo > 0 ? '+' : '−'}${Math.abs(fijo)}${T(' y ')}${por}` : por;
     const l = [['HP máximo', this.hpMax, sig(this.hpMax - CFG.nave.hp)], ['Regeneración', Math.round(t.regen * 60), sig(t.regen)], ['Robo de vida', q(t.robo), sig(t.robo)],
       ['Daño', mas(t.danoFijo, q(this.poder - 1)), sig(t.danoFijo * 10 + n(this.poder - 1))], ['Vel. ataque', q(t.cadencia), sig(t.cadencia)], ['Crítico', q(t.critico), sig(t.critico)], ['Tamaño', q(t.tamano), sig(t.tamano)],
-      ['Defensa', this.defensa, sig(this.defensa)], ['Esquiva', q(this.esquiva), sig(this.esquiva)], ['Movimiento', n(this.velocidad / CFG.nave.velocidad), sig(t.velocidad)], ['Suerte', n(t.suerte), sig(t.suerte)],
+      ['Defensa', this.defensa, sig(this.defensa)], ['Esquiva', q(this.esquiva), sig(this.esquiva)], ['Movimiento', n(this.velocidad / CFG.nave.velocidad), sig(t.velocidad)], ['Suerte', t.suerte, sig(t.suerte)],
       ['Recolección', t.cosecha, sig(t.cosecha)], ['Imán', Math.round(this.iman), sig(t.iman)]];
-    if (this.tieneInvocadoras) l.splice(10, 3, ['Suerte', n(t.suerte), sig(t.suerte)], ['Daño invoc.', mas(t.invDanoFijo, q(t.invDano)), sig(t.invDanoFijo + t.invDano)], ['HP invoc.', mas(t.invHpFijo, q(t.invHp)), sig(t.invHpFijo + t.invHp)], ['Vel. invoc.', q(this.ritmoInvocadas - 1), sig(n(this.ritmoInvocadas - 1))]);
+    if (this.tieneInvocadoras) l.splice(10, 3, ['Suerte', t.suerte, sig(t.suerte)], ['Daño invoc.', mas(t.invDanoFijo, q(t.invDano)), sig(t.invDanoFijo + t.invDano)], ['HP invoc.', mas(t.invHpFijo, q(t.invHp)), sig(t.invHpFijo + t.invHp)], ['Vel. invoc.', q(this.ritmoInvocadas - 1), sig(n(this.ritmoInvocadas - 1))]);
     return l;
   }
 
@@ -175,7 +182,7 @@ class Partida {
     const mias = this.torretas.filter(t => t);
     const tipo = Math.random() < 0.35 ? Phaser.Utils.Array.GetRandom(mias).tipo : Phaser.Utils.Array.GetRandom(Object.keys(CFG.torretas));
     const r = Math.min(this.sortearRareza(), CFG.nivelMax - 1), c = CFG.torretas[tipo];
-    return { arma: true, tipo, nivel: r + 1, rareza: r, nombre: c.nombre, icono: 't_' + tipo, precio: this.precio(c.precio * CFG.precioNivel[r]) };
+    return { arma: true, tipo, nivel: r + 1, rareza: r, nombre: c.nombre, icono: 't_' + tipo, precio: this.precio(c.precio * CFG.precioNivel[r] * (this.clase.precioArmas || 1)) };
   }
   ofertaItem() {
     const i = this.itemAlAzar(0, this.ofertas.filter(o => o && o.item).map(o => o.item.id));
@@ -246,7 +253,7 @@ class Partida {
   // ---- Guardar y retomar ----
   // donde = 'tienda' o 'pelea' (vuelve al comienzo de esa oleada). extra = lo que mostraba la tienda.
   exportar(donde, extra) {
-    const d = { version: 1, donde, extra: extra || {}, clase: this.clase.id };
+    const d = { version: 2, donde, extra: extra || {}, clase: this.clase.id };
     for (const k of Partida.GUARDA) d[k] = this[k];
     d.ofertas = this.ofertas.map(o => o && o.item ? { ...o, item: o.item.id } : o);
     return d;
@@ -256,6 +263,7 @@ class Partida {
     if (p.clase.id !== d.clase || !p.dif) throw new Error('partida de otra versión');
     for (const k of Partida.GUARDA) if (d[k] !== undefined) p[k] = d[k];
     p.mejoras = {}; for (const k of Partida.DATOS) p.mejoras[k] = d.mejoras[k] || 0;
+    if (d.version === 1) p.mejoras.suerte = Math.round(p.mejoras.suerte * 14);      // antes la suerte se guardaba como porcentaje
     p.items = d.items.filter(id => CFG.items.some(i => i.id === id));
     p.ofertas = d.ofertas.map(o => { if (!o || !o.item) return o; const item = CFG.items.find(i => i.id === o.item); return item ? { ...o, item } : null; });
     p.torretas = p.lugares.map((_, i) => { const t = d.torretas[i]; return t && CFG.torretas[t.tipo] ? t : null; });
@@ -264,5 +272,5 @@ class Partida {
   }
 }
 Partida.DATOS = ['hp', 'defensa', 'dano', 'cadencia', 'tamano', 'critico', 'regen', 'robo', 'esquiva', 'suerte', 'iman', 'cosecha', 'exp', 'perfora', 'danoJefe', 'descuento', 'choque', 'invDano', 'invHp', 'invMax', 'danoFijo', 'invDanoFijo', 'invHpFijo', 'invCadencia', 'velocidad'];
-Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'capsulaUsada', 'revivida', 'anuncioTienda',
+Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'capsulaUsada', 'revivida', 'anuncioTienda', 'sinGolpes',
   'mejoras', 'torretas', 'ofertas', 'hp', 'curando', 'renovadas', 'gratis', 'costoNivel'];

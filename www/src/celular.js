@@ -13,9 +13,11 @@ window.Anuncios = {
     try {
       await a.initialize({ initializeForTesting: this.enPrueba });
       try { const i = await a.requestConsentInfo(); if (i.isConsentFormAvailable && i.status === 'REQUIRED') await a.showConsentForm(); } catch (e) { /* sin formulario de privacidad */ }
-      this.cargar();
+      await this.cargar();
     } catch (e) { /* sin conexión: se vuelve a intentar al pedir un anuncio */ }
   },
+  // Pide el próximo anuncio. Se llama en el menú y en la tienda, nunca en plena pelea, porque cargarlo puede trabar el juego.
+  reponer() { if (this.plugin && !this.listo && !this.cargando && !this.abierto) this.cargar(); },
   cargar() {               // deja un anuncio listo para que no haya que esperarlo
     if (this.listo) return Promise.resolve(true);
     if (!this.cargando) this.cargando = this.plugin.prepareRewardVideoAd({ adId: this.id, isTesting: this.enPrueba }).then(() => this.listo = true, () => false).finally(() => { this.cargando = null; });
@@ -50,7 +52,7 @@ window.Anuncios = {
       oidos.push(await a.addListener('onRewardedVideoAdFailedToShow', () => fin('falta')));
       Promise.resolve(a.showRewardVideoAd()).catch(() => fin('falta'));
       return await espera;
-    } finally { oidos.forEach(o => o.remove()); this.cargar(); }
+    } finally { oidos.forEach(o => o.remove()); }
   },
   simulado() {
     return new Promise(fin => {

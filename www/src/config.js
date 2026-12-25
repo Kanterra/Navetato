@@ -25,7 +25,7 @@ window.CFG = {
     miniJefe: { escala: 0.72, hp: 0.4 },          // el mini jefe es uno de los 4 jefes, más chico y con menos HP
     jefeFinal: { hp: 0.55, seDebilita: 90 },      // pasados esos segundos recibe cada vez más daño, para que la pelea no sea eterna
     // Cuánto crecen los enemigos: 1 + a × (oleada − 1) + b × (oleada − 1)²
-    hp: { a: 0.14, b: 0.09 }, dano: { a: 0.07, b: 0.0075 },
+    hp: { a: 0.13, b: 0.07 }, dano: { a: 0.07, b: 0.0075 },
     cada: { primera: 1.35, ultima: 0.52 },        // segundos entre enemigos al empezar la oleada 1 y la 20 (al final de cada una, 30% menos)
     infinito: { hp: 1.13, dano: 1.05 },           // después de la 20, cada oleada multiplica por esto
     maximoEnemigos: 45, maximoQuietos: 7
@@ -85,9 +85,9 @@ window.CFG = {
     minas:      { nombre: 'Minas',      familia: 'explosiva', dano: 40, cada: 1.7,              precio: 22, texto: 'Las deja detrás de la nave', mina: true, explota: 90, color: 0xe6f07a },
     armadura:   { nombre: 'Armadura',   familia: 'blindaje',  choque: 45, defensa: 4, hp: 2,    precio: 20, texto: 'No dispara: protege' },
     escudo:     { nombre: 'Escudo',     familia: 'blindaje',  escudo: 14, hp: 1,                precio: 24, texto: 'Frena un golpe y se recarga' },
-    // Invocadoras: dano y hp son los de cada nave que lanzan; maximo = cuántas puede tener a la vez (+1 por nivel)
-    lanzadera:  { nombre: 'Lanzadera',  familia: 'invocacion', invoca: 'choque', dano: 24, hp: 4, cada: 2.2, maximo: 3, precio: 24, texto: 'Lanza drones que chocan' },
-    escuadron:  { nombre: 'Escuadrón',  familia: 'invocacion', invoca: 'tiro', dano: 8, hp: 2, cada: 3.6, maximo: 2, dispara: 0.6, bala: 850, precio: 27, texto: 'Lanza cazas que disparan' }
+    // Invocadoras: dano y hp son los de cada nave que lanzan; maximo = cuántas puede tener a la vez (+1 desde el nivel 3)
+    lanzadera:  { nombre: 'Lanzadera',  familia: 'invocacion', invoca: 'choque', dano: 14, hp: 3, cada: 2.4, maximo: 2, precio: 24, texto: 'Lanza drones que chocan' },
+    escuadron:  { nombre: 'Escuadrón',  familia: 'invocacion', invoca: 'tiro', dano: 6, hp: 2, cada: 3.2, maximo: 2, dispara: 0.6, bala: 850, precio: 27, texto: 'Lanza cazas que disparan' }
   },
   nivelMax: 4,
   porNivel: [1, 1.8, 3.2, 5.6],          // cuánto multiplica cada nivel de torreta
@@ -98,7 +98,7 @@ window.CFG = {
     autonoma:   { nombre: 'Autónoma',   da: { critico: 0.08 } },
     explosiva:  { nombre: 'Explosiva',  da: { tamano: 0.2 } },
     blindaje:   { nombre: 'Blindaje',   da: { defensa: 2 } },
-    invocacion: { nombre: 'Invocación', da: { invDano: 0.25, invHp: 0.25 } }
+    invocacion: { nombre: 'Invocación', da: { invDano: 0.12, invHp: 0.12 } }
   },
   // Lugares de las torretas en la nave. angulo = desvío del disparo en grados (0 = recto hacia arriba).
   lugares: [
@@ -126,18 +126,48 @@ window.CFG = {
       reglas: ['Cada punto de defensa da +1,5% de daño', 'Al recibir un golpe suelta una onda que daña alrededor', 'No puede esquivar'], pide: { hp: 40 } },
     { id: 'centella', nombre: 'Centella', color: 0xffe066, torretas: ['dispersion'], da: { cadencia: 0.1, hp: -2 }, regla: 'calentando', sube: 0.025, tope: 0.7,
       reglas: ['Mientras no la golpean gana +2,5% de velocidad de ataque por segundo, hasta +70%', 'Un golpe la enfría por completo'], pide: { cadencia: 0.6 } },
-    { id: 'canonera', nombre: 'Cañonera', color: 0xff9a5c, torretas: ['misil', 'minas'], da: { tamano: 0.2 }, regla: 'cadena', parte: 0.4, radio: 85,
+    { id: 'canonera', nombre: 'Cañonera', color: 0xff9a5c, torretas: ['misil', 'minas'], da: { tamano: 0.2, velocidad: -0.1 }, regla: 'cadena', parte: 0.4, radio: 85,
       reglas: ['Los enemigos destruidos explotan y dañan a los de al lado', 'Explosiones 20% más grandes'], pide: { tamano: 0.6 } },
-    { id: 'fantasma', nombre: 'Fantasma', color: 0xc9b8ff, torretas: ['laser'], da: { esquiva: 0.2, hp: -3 }, regla: 'espectral', dura: 2.5, tope: 0.75,
-      reglas: ['Al esquivar un golpe hace daño doble por 2,5 segundos', 'Puede llegar a 75% de esquiva (las demás, 60%)', 'Los aumentos de HP le rinden la mitad'], pide: { esquiva: 0.25 } },
-    { id: 'chatarrera', nombre: 'Chatarrera', color: 0xe0b07a, torretas: ['basica'], da: { cosecha: 8, iman: 0.5 }, regla: 'chatarra', cadaPiezas: 8, tope: 1, misilCada: 12, misil: 30,
+    { id: 'fantasma', nombre: 'Fantasma', color: 0xc9b8ff, torretas: ['laser'], da: { esquiva: 0.25, hp: -3 }, regla: 'espectral', dura: 2.5, tope: 0.75,
+      reglas: ['Al esquivar un golpe hace daño doble por 2,5 segundos', 'Puede llegar a 75% de esquiva (las demás, 60%)', 'Los aumentos de HP le rinden la mitad'], pide: { esquiva: 0.2 } },
+    { id: 'chatarrera', nombre: 'Chatarrera', color: 0xe0b07a, torretas: ['basica'], da: { cosecha: 8, iman: 0.5, dano: -0.1 }, regla: 'chatarra', cadaPiezas: 8, tope: 1, misilCada: 12, misil: 30,
       reglas: ['+1% de daño por cada 8 piezas que tengas guardadas, hasta +100%', 'Cada 12 piezas recogidas lanza un misil', 'Reciclar devuelve todo el precio'], pide: { juntadas: 900 } },
     { id: 'cazadora', nombre: 'Cazadora', color: 0xff7f93, torretas: ['centinela'], da: { critico: 0.12, hp: -2 }, regla: 'trofeos', dano: 0.12,
       reglas: ['Cada capitán o jefe vencido da +12% de daño para siempre', 'Capitanes y jefes sueltan dos cajas', 'Sus críticos ignoran la defensa'], pide: { dificultad: 1 } },
     { id: 'arsenal', nombre: 'Arsenal', color: 0xf2f5ff, torretas: ['electrica', 'laser'], da: { dano: -0.2 }, regla: 'seis', precioItems: 1.25,
       reglas: ['Lleva 6 torretas en vez de 4', 'Los items le cuestan 25% más'], pide: { dificultad: 2 } },
-    { id: 'nodriza', nombre: 'Nodriza', color: 0x5affd0, torretas: ['lanzadera', 'escuadron'], da: { invDano: 0.25, invHp: 0.25, invMax: 1 }, regla: 'madre', otras: 0.6,
-      reglas: ['Sus invocaciones tienen +25% de daño y HP, y puede tener una más por torreta', 'Las torretas que no invocan hacen 40% menos de daño'], pide: { invocaciones: 8 } }
+    { id: 'nodriza', nombre: 'Nodriza', color: 0x5affd0, torretas: ['lanzadera', 'escuadron', 'basica'], da: { hp: 2, invHp: 0.25, velocidad: -0.15 }, regla: 'madre', otras: 0.6,
+      reglas: ['Puede tener una nave invocada más por cada torreta', 'Las torretas que no invocan hacen 40% menos de daño'], pide: { invocaciones: 8 } },
+    { id: 'mercader', nombre: 'Mercader', color: 0xffd23f, torretas: ['basica'], da: { descuento: 0.15, dano: -0.15 }, regla: 'mercader', piezas: 25,
+      reglas: ['Empieza con 25 piezas en vez de 5', 'Todo le cuesta 15% menos'], pide: { items: 12 } },
+    { id: 'vampira', nombre: 'Vampira', color: 0xff4f6e, torretas: ['laser'], da: { robo: 0.02, hp: -3 }, regla: 'vampira', cada: 20,
+      reglas: ['Cada 20 enemigos destruidos recupera 1 HP'], pide: { bajas: 400 } },
+    { id: 'glacial', nombre: 'Glacial', color: 0x9fe8ff, torretas: ['electrica', 'basica'], da: { cadencia: -0.15 }, regla: 'glacial', efectos: { hielo: 0.8 }, dano: 0.3,
+      reglas: ['Sus golpes tienen 20% de congelar', 'Hace +30% de daño a los congelados'], pide: { nivel: 12 } },
+    { id: 'furiosa', nombre: 'Furiosa', color: 0xff6a3a, torretas: ['basica'], da: { hp: 4, defensa: -3 }, regla: 'furiosa', tope: 1,
+      reglas: ['Cuanto menos HP le queda, más daño hace: hasta +100%'], pide: { oleada: 8 } },
+    { id: 'aguja', nombre: 'Aguja', color: 0x8fd0ff, torretas: ['pesada'], da: { critico: 0.05 }, regla: 'lejania', cerca: 0.75, lejos: 1.6,
+      reglas: ['Hace hasta +60% de daño a los enemigos lejanos', 'Hace hasta 25% menos a los que tiene encima'], pide: { critico: 0.3 } },
+    { id: 'rompehielos', nombre: 'Rompehielos', color: 0xb8c8e0, torretas: ['basica', 'armadura'], da: { choque: 40, dano: -0.12, velocidad: 0.1 }, regla: 'embiste', recibe: 0.5, crece: 0.12,
+      reglas: ['Embiste: su daño al chocar crece con cada oleada', 'Los choques le hacen la mitad de daño'], pide: { defensa: 15 } },
+    { id: 'trebol', nombre: 'Trébol', color: 0x6fe07a, torretas: ['buscadora'], da: { suerte: 8, hp: -2 }, regla: 'trebol', dano: 0.01,
+      reglas: ['Cada punto de suerte da +1% de daño'], pide: { suerte: 8 } },
+    { id: 'ignea', nombre: 'Ígnea', color: 0xff9040, torretas: ['dispersion', 'basica'], da: { defensa: -3 }, regla: 'ignea', efectos: { fuego: 1.5 }, radio: 130,
+      reglas: ['Sus golpes tienen 30% de prender fuego', 'Los que caen en llamas contagian a los de al lado'], pide: { dano: 0.6 } },
+    { id: 'tormenta', nombre: 'Tormenta', color: 0xb48aff, torretas: ['electrica'], da: { hp: -3 }, regla: 'tormenta', cada: 3.5, rayos: 3,
+      reglas: ['Cada 3,5 segundos le caen rayos a los 3 enemigos más cercanos'], pide: { bajas: 1200 } },
+    { id: 'geminis', nombre: 'Géminis', color: 0x7ff0d8, torretas: ['basica', 'basica'], da: { dano: -0.12 }, regla: 'geminis', efectos: { espejo: 1.67 },
+      reglas: ['Cada disparo tiene 25% de salir doble'], pide: { cadencia: 1 } },
+    { id: 'cronos', nombre: 'Cronos', color: 0xd9c27a, torretas: ['centinela'], da: { velocidad: -0.15, hp: 2 }, regla: 'cronos', balas: 0.8, lento: 2, freno: 0.4,
+      reglas: ['Las balas enemigas van 20% más lentas', 'Al recibir un golpe frena el tiempo por 2 segundos'], pide: { sinGolpes: 3 } },
+    { id: 'ingeniera', nombre: 'Ingeniera', color: 0xf2a65a, torretas: ['centinela', 'minas'], da: { velocidad: -0.1 }, regla: 'ingeniera', cada: 3,
+      reglas: ['Cada 3 oleadas arma un item gratis'], pide: { nivel: 25 } },
+    { id: 'coleccionista', nombre: 'Coleccionista', color: 0xe08aff, torretas: ['basica'], da: { dano: -0.1 }, regla: 'coleccion', dano: 0.015, precioArmas: 1.25,
+      reglas: ['Cada item distinto da +1,5% de daño', 'Las torretas le cuestan 25% más'], pide: { items: 35 } },
+    { id: 'cristal', nombre: 'Cristal', color: 0xffa8e8, torretas: ['laser', 'basica'], da: { dano: 0.6 }, regla: 'cristal', tope: 6,
+      reglas: ['Frena el primer golpe de cada oleada', 'Nunca puede tener más de 6 de HP'], pide: { sinGolpes: 6 } },
+    { id: 'singular', nombre: 'Singular', color: 0x8f6bff, torretas: ['buscadora', 'electrica'], da: { velocidad: -0.2, hp: -2 }, regla: 'singular', efectos: { agujero: 0.75 },
+      reglas: ['Cada 12 segundos abre un agujero negro que atrae y daña'], pide: { dificultad: 3 } }
   ],
 
   // ---------- EXPERIENCIA, PIEZAS Y TIENDA ----------
@@ -156,6 +186,14 @@ window.CFG = {
     { nombre: 'Legendario', color: 0xffa53a, fondo: 0x7d4212 }
   ],
 
+  // Probabilidad de cada rareza: base + sube × (oleada − desde), hasta tope. Cada punto de suerte la multiplica por 1 + suerte.
+  // Las de arriba ganan más con la suerte. Vale para la tienda, las cajas y las mejoras de nivel.
+  azar: [
+    { base: 0.07,  sube: 0.014,  desde: 1, tope: 0.35, suerte: 0.04 },    // raro
+    { base: 0,     sube: 0.0055, desde: 2, tope: 0.1,  suerte: 0.07 },    // épico
+    { base: 0,     sube: 0.0016, desde: 6, tope: 0.025, suerte: 0.1 }     // legendario
+  ],
+
   // Al subir de nivel salen 4 al azar. Un valor por rareza.
   nivel: {
     hp:       { nombre: 'Casco',        icono: 'tanque',   valor: [1, 2, 3, 4] },
@@ -169,10 +207,10 @@ window.CFG = {
     robo:     { nombre: 'Parásito',     icono: 'bobina',   valor: [0.01, 0.02, 0.03, 0.04] },
     esquiva:  { nombre: 'Reflejos',     icono: 'aleron',   valor: [0.03, 0.05, 0.07, 0.1] },
     velocidad: { nombre: 'Propulsores', icono: 'propulsor', valor: [0.06, 0.1, 0.15, 0.21] },
-    suerte:   { nombre: 'Fortuna',      icono: 'amuleto',  valor: [0.1, 0.18, 0.26, 0.36] },
+    suerte:   { nombre: 'Fortuna',      icono: 'amuleto',  valor: [1, 2, 3, 5] },
     iman:     { nombre: 'Imán',         icono: 'iman',     valor: [0.25, 0.4, 0.55, 0.75] },
     cosecha:  { nombre: 'Recolección',  icono: 'taller',   valor: [3, 5, 8, 12] },
-    invDanoFijo: { nombre: 'Ojivas',    icono: 'ojiva',    valor: [2, 3, 5, 7], siInvoca: true },
+    invDanoFijo: { nombre: 'Ojivas',    icono: 'ojiva',    valor: [1, 2, 3, 4], siInvoca: true },
     invHpFijo:   { nombre: 'Chasis',    icono: 'chasis',   valor: [1, 2, 3, 4], siInvoca: true },
     invCadencia: { nombre: 'Procesador', icono: 'procesador', valor: [0.1, 0.16, 0.24, 0.34], siInvoca: true }
   },
@@ -192,7 +230,7 @@ window.CFG = {
     { id: 'manual',    nombre: 'Manual de vuelo',     rareza: 1, precio: 11, da: { exp: 0.15 } },
     { id: 'lente',     nombre: 'Lente ancha',         rareza: 1, precio: 12, da: { tamano: 0.15 } },
     { id: 'chasis',    nombre: 'Chasis reforzado',    rareza: 1, precio: 14, da: { invHpFijo: 1 } },
-    { id: 'ojiva',     nombre: 'Ojivas de dron',      rareza: 1, precio: 15, da: { invDanoFijo: 3 } },
+    { id: 'ojiva',     nombre: 'Ojivas de dron',      rareza: 1, precio: 15, da: { invDanoFijo: 2 } },
     { id: 'propulsor', nombre: 'Propulsor auxiliar',  rareza: 1, precio: 12, da: { velocidad: 0.1 } },
     { id: 'soldador',  nombre: 'Soldador de chatarra', rareza: 1, precio: 15, da: {}, efecto: 'curaPieza', texto: '6% de curar 1 HP al recoger una pieza' },
     { id: 'pulso',     nombre: 'Pulso defensivo',     rareza: 1, precio: 16, da: {}, efecto: 'pulso', texto: 'Al recibir un golpe, explota alrededor' },
@@ -200,7 +238,7 @@ window.CFG = {
     { id: 'nucleo',    nombre: 'Núcleo inestable',    rareza: 2, precio: 23, da: { dano: 0.22, hp: -2 } },
     { id: 'bobina',    nombre: 'Bobina parásita',     rareza: 2, precio: 26, da: { robo: 0.03 } },
     { id: 'cupon',     nombre: 'Contrabandista',      rareza: 2, precio: 24, da: { descuento: 0.1 } },
-    { id: 'amuleto',   nombre: 'Amuleto oxidado',     rareza: 2, precio: 22, da: { suerte: 0.3 } },
+    { id: 'amuleto',   nombre: 'Amuleto oxidado',     rareza: 2, precio: 22, da: { suerte: 4 } },
     { id: 'puas',      nombre: 'Púas de casco',       rareza: 2, precio: 24, da: { choque: 30, defensa: 1 } },
     { id: 'turbina',   nombre: 'Turbina doble',       rareza: 2, precio: 26, da: { cadencia: 0.2, defensa: -1 } },
     { id: 'postquemador', nombre: 'Postquemador',     rareza: 2, precio: 23, da: { velocidad: 0.22, defensa: -1 } },
@@ -214,26 +252,26 @@ window.CFG = {
     { id: 'furia',     nombre: 'Motor de furia',      rareza: 2, precio: 24, da: {}, efecto: 'furia', texto: 'Con menos de la mitad del HP, +40% de vel. de ataque' },
     { id: 'ancla',     nombre: 'Ancla gravitatoria',  rareza: 2, precio: 23, da: {}, efecto: 'ancla', texto: 'Quieta, la nave hace +35% de daño' },
     { id: 'goma',      nombre: 'Balas de goma',       rareza: 2, precio: 25, da: {}, efecto: 'rebote', texto: 'Las balas rebotan una vez en los bordes' },
-    { id: 'baliza',    nombre: 'Baliza pirata',       rareza: 2, precio: 20, da: { suerte: 0.1 }, efecto: 'baliza', texto: 'Salen 20% más enemigos (y más piezas)' },
+    { id: 'baliza',    nombre: 'Baliza pirata',       rareza: 2, precio: 20, da: { suerte: 1 }, efecto: 'baliza', texto: 'Salen 20% más enemigos (y más piezas)' },
     { id: 'diamante',  nombre: 'Punta de diamante',   rareza: 3, precio: 42, da: { perfora: 1, dano: -0.05 } },
     { id: 'reactor',   nombre: 'Reactor auxiliar',    rareza: 3, precio: 46, da: { dano: 0.15, cadencia: 0.15 } },
     { id: 'coraza',    nombre: 'Coraza pesada',       rareza: 3, precio: 42, da: { hp: 6, defensa: 3, cadencia: -0.08 } },
     { id: 'halcon',    nombre: 'Ojo de halcón',       rareza: 3, precio: 44, da: { critico: 0.15, tamano: 0.12 } },
     { id: 'nanobots',  nombre: 'Nanobots',            rareza: 3, precio: 42, da: { regen: 0.15, hp: 2 } },
     { id: 'pista',     nombre: 'Pista doble',         rareza: 3, precio: 44, da: { invMax: 1 } },
-    { id: 'cerebro',   nombre: 'Cerebro de colmena',  rareza: 3, precio: 45, da: { invDano: 0.35, invHp: 0.35, dano: -0.05 } },
-    { id: 'avispero',  nombre: 'Avispero',            rareza: 3, precio: 44, da: { invCadencia: 0.3, invDanoFijo: 2 } },
+    { id: 'cerebro',   nombre: 'Cerebro de colmena',  rareza: 3, precio: 45, da: { invDano: 0.25, invHp: 0.25, dano: -0.05 } },
+    { id: 'avispero',  nombre: 'Avispero',            rareza: 3, precio: 44, da: { invCadencia: 0.25, invDanoFijo: 1 } },
     { id: 'curvatura', nombre: 'Motor de curvatura',  rareza: 3, precio: 42, da: { velocidad: 0.28, esquiva: 0.05 } },
     { id: 'capsula',   nombre: 'Cápsula de escape',   rareza: 3, precio: 50, da: {}, efecto: 'capsula', unico: true, texto: 'Una vez por partida, al caer volvés con medio HP' },
     { id: 'espejo',    nombre: 'Cañón espejo',        rareza: 3, precio: 46, da: {}, efecto: 'espejo', texto: '15% de que cada disparo salga doble' },
     { id: 'satelite',  nombre: 'Satélite de combate', rareza: 3, precio: 45, da: {}, efecto: 'satelite', texto: 'Gira alrededor y corta lo que toca' },
     { id: 'estrella',  nombre: 'Corazón de estrella', rareza: 4, precio: 75, da: { dano: 0.35, critico: 0.1, hp: -3 } },
     { id: 'fortaleza', nombre: 'Fortaleza',           rareza: 4, precio: 75, da: { hp: 10, defensa: 5 } },
-    { id: 'fabrica',   nombre: 'Fábrica orbital',     rareza: 4, precio: 70, da: { cosecha: 25, suerte: 0.3 } },
+    { id: 'fabrica',   nombre: 'Fábrica orbital',     rareza: 4, precio: 70, da: { cosecha: 25, suerte: 5 } },
     { id: 'contrato',  nombre: 'Contrato maldito',    rareza: 4, precio: 72, da: { dano: 0.6, cadencia: 0.2 }, efecto: 'maldito', texto: 'Cada golpe que recibís saca 1 más' },
     { id: 'agujero',   nombre: 'Agujero de bolsillo', rareza: 4, precio: 80, da: {}, efecto: 'agujero', texto: 'Cada 9 segundos abre un agujero negro que atrae y daña' },
     // Estos aparecen en la tienda recién después de ganar con su nave.
-    { id: 'brujula',   nombre: 'Brújula estelar',     rareza: 2, precio: 24, clase: 'explorador', da: { suerte: 0.2, iman: 0.3, exp: 0.1 } },
+    { id: 'brujula',   nombre: 'Brújula estelar',     rareza: 2, precio: 24, clase: 'explorador', da: { suerte: 3, iman: 0.3, exp: 0.1 } },
     { id: 'caparazon', nombre: 'Caparazón',           rareza: 3, precio: 44, clase: 'tortuga',    da: { defensa: 7, cadencia: -0.05 } },
     { id: 'tambor',    nombre: 'Tambor giratorio',    rareza: 3, precio: 44, clase: 'centella',   da: { cadencia: 0.32, dano: -0.08 } },
     { id: 'polvora',   nombre: 'Pólvora densa',       rareza: 3, precio: 44, clase: 'canonera',   da: { tamano: 0.35, dano: 0.1 } },
@@ -241,10 +279,25 @@ window.CFG = {
     { id: 'alcancia',  nombre: 'Alcancía',            rareza: 2, precio: 26, clase: 'chatarrera', da: { cosecha: 14, descuento: 0.05 } },
     { id: 'colmillo',  nombre: 'Colmillo de capitán', rareza: 3, precio: 46, clase: 'cazadora',   da: { critico: 0.12, robo: 0.03 } },
     { id: 'matriz',    nombre: 'Matriz de combate',   rareza: 4, precio: 78, clase: 'arsenal',    da: { dano: 0.2, cadencia: 0.2, perfora: 1 } },
-    { id: 'reina',     nombre: 'Baliza reina',        rareza: 4, precio: 78, clase: 'nodriza',    da: { invMax: 1, invDano: 0.4, invHp: 0.2 } }
+    { id: 'reina',     nombre: 'Baliza reina',        rareza: 4, precio: 78, clase: 'nodriza',    da: { invMax: 1, invDano: 0.2, invHp: 0.2 } },
+    { id: 'licencia',  nombre: 'Licencia comercial',  rareza: 2, precio: 26, clase: 'mercader',   da: { descuento: 0.08, cosecha: 5 } },
+    { id: 'caliz',     nombre: 'Cáliz carmesí',       rareza: 3, precio: 45, clase: 'vampira',    da: { robo: 0.04, hp: 2 } },
+    { id: 'helado',    nombre: 'Núcleo helado',       rareza: 3, precio: 44, clase: 'glacial',    da: { defensa: 2 }, efecto: 'hielo', texto: '25% de congelar: el enemigo va a mitad de velocidad' },
+    { id: 'adrenalina', nombre: 'Adrenalina',         rareza: 3, precio: 43, clase: 'furiosa',    da: { cadencia: 0.1 }, efecto: 'furia', texto: 'Con menos de la mitad del HP, +40% de vel. de ataque' },
+    { id: 'telescopio', nombre: 'Mira telescópica',   rareza: 3, precio: 45, clase: 'aguja',      da: { critico: 0.1, danoJefe: 0.25 } },
+    { id: 'proa',      nombre: 'Proa reforzada',      rareza: 3, precio: 44, clase: 'rompehielos', da: { choque: 50, defensa: 3 } },
+    { id: 'trebolito', nombre: 'Trébol de acero',     rareza: 3, precio: 40, clase: 'trebol',     da: { suerte: 8 } },
+    { id: 'antorcha',  nombre: 'Antorcha solar',      rareza: 3, precio: 45, clase: 'ignea',      da: { dano: 0.1 }, efecto: 'fuego', texto: '20% de prender fuego: quema por 3 segundos' },
+    { id: 'pararrayos', nombre: 'Pararrayos',         rareza: 3, precio: 45, clase: 'tormenta',   da: { dano: 0.08 }, efecto: 'tesla', texto: 'Cada 10 destruidos, rayos sobre 5 enemigos' },
+    { id: 'gemelo',    nombre: 'Cañón gemelo',        rareza: 4, precio: 76, clase: 'geminis',    da: { cadencia: 0.2 }, efecto: 'espejo', texto: '15% de que cada disparo salga doble' },
+    { id: 'reloj',     nombre: 'Reloj de arena',      rareza: 3, precio: 45, clase: 'cronos',     da: { cadencia: 0.14, esquiva: 0.07 } },
+    { id: 'herramientas', nombre: 'Caja de herramientas', rareza: 2, precio: 26, clase: 'ingeniera', da: { danoFijo: 1, hp: 2, defensa: 1 } },
+    { id: 'vitrina',   nombre: 'Vitrina',             rareza: 4, precio: 76, clase: 'coleccionista', da: { danoFijo: 3, hp: 5, suerte: 4 } },
+    { id: 'prisma',    nombre: 'Prisma puro',         rareza: 4, precio: 78, clase: 'cristal',    da: { dano: 0.5, hp: -4 } },
+    { id: 'gravedad',  nombre: 'Lente gravitacional', rareza: 3, precio: 44, clase: 'singular',   da: { tamano: 0.25, iman: 1 } }
   ],
   // Números de los efectos de items
-  efectos: { pulso: 60, tesla: 45, fuego: 8, satelite: 26, agujero: 40, detonador: 0.8 },   // daño base (crece con tu bonus de daño y la oleada)
+  efectos: { pulso: 60, tesla: 45, tormenta: 26, fuego: 8, satelite: 26, agujero: 40, detonador: 0.8 },   // daño base (crece con tu bonus de daño y la oleada)
 
   // El color "peligro" es solo para balas y ataques enemigos.
   color: {

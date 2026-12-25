@@ -17,21 +17,22 @@ class Hangar extends Phaser.Scene {
     const { W, H } = Pantalla, aire = Math.max(0, H - 1152), c = CFG.clases.find(k => k.id === this.elegida), abierta = Progreso.claseAbierta(c.id);
     UI.fondo(this, 'azul', 0.45, [0.1, 0.92, 1.5]);
     titulo(this, 22, 44, 'Elegí tu nave', 40).setOrigin(0, 0.5);
+    texto(this, W - 178, 46, CFG.clases.filter(k => Progreso.claseAbierta(k.id)).length + '/' + CFG.clases.length, 24, CFG.color.suave, '800').setOrigin(1, 0.5);
     UI.boton(this, W - 92, 46, 144, 60, 'Volver', () => this.scene.start('Menu'), { tam: 24 });
 
     // Las naves. De las bloqueadas no se muestra cómo son.
-    const y0 = 152 + aire * 0.04;
+    const y0 = 134 + aire * 0.03, paso = 90 + aire * 0.04;
     CFG.clases.forEach((k, i) => {
-      const x = 80 + (i % 5) * 140, y = y0 + Math.floor(i / 5) * 134, si = Progreso.claseAbierta(k.id), sel = k.id === this.elegida;
-      UI.caja(this, x, y, 132, 126, { color: sel ? 0x3a78b8 : si ? CFG.color.panel : CFG.color.panelOscuro, alfa: si ? 1 : 0.8, borde: sel ? 0x9ff0ff : 0x3a4a78, accion: () => { this.elegida = k.id; this.dibujar(); } });
-      if (si) { Arte.imagen(this, x, y, 'brillo', 1.7).setTint(k.color).setAlpha(0.22).setBlendMode(1); Arte.nave(this, x, y + 2, k.id, k.torretas, 1.5); }
-      else { titulo(this, x, y - 10, '?', 52, '#4a5a88'); UI.candado(this, x, y + 34, 0.75, false, 0.6); }
+      const x = 48.5 + (i % 8) * 89, y = y0 + Math.floor(i / 8) * paso, si = Progreso.claseAbierta(k.id), sel = k.id === this.elegida;
+      UI.caja(this, x, y, 84, 84, { color: sel ? 0x3a78b8 : si ? CFG.color.panel : CFG.color.panelOscuro, alfa: si ? 1 : 0.8, borde: sel ? 0x9ff0ff : 0x3a4a78, accion: () => { this.elegida = k.id; this.dibujar(); } });
+      if (si) { Arte.imagen(this, x, y, 'brillo', 1.1).setTint(k.color).setAlpha(0.22).setBlendMode(1); Arte.nave(this, x, y + 1, k.id, k.torretas, 1.06); }
+      else { titulo(this, x, y - 8, '?', 34, '#4a5a88'); UI.candado(this, x, y + 21, 0.55, false, 0.6); }
       const v = Progreso.victorias[k.id] || 0;      // un punto por dificultad ganada con esta nave
-      for (let q = 0; q < v; q++) this.add.circle(x - 50 + q * 17, y - 48, 6, CFG.dificultades[q].color).setStrokeStyle(2, 0xffffff, 0.8);
+      for (let q = 0; q < v; q++) this.add.circle(x - 32 + q * 13, y - 32, 5, CFG.dificultades[q].color).setStrokeStyle(2, 0xffffff, 0.8);
     });
 
     // Detalle de la elegida
-    const alto = 372 + aire * 0.12, y1 = y0 + 134 + 74 + aire * 0.04 + alto / 2, arr = y1 - alto / 2;
+    const alto = 372 + aire * 0.12, y1 = y0 + paso * 2 + 54 + aire * 0.03 + alto / 2, arr = y1 - alto / 2;
     UI.caja(this, W / 2, y1, 688, alto, { color: CFG.color.panel, alfa: 0.94, borde: abierta ? 0x4f86c8 : 0x3a4a78 });
     const izq = (x, y, t, tam, color, peso, ancho) => UI.ajustado(this, x, y, t, tam, ancho || 440, color, peso).setOrigin(0, 0.5);
     if (abierta) {

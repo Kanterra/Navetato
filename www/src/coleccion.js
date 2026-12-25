@@ -15,7 +15,7 @@ class Coleccion extends Phaser.Scene {
       UI.boton(this, 190 + i * 340, 118, 326, 62, t, () => { this.solapa = s; this.elegido = 0; this.dibujar(); }, { principal: this.solapa === s, tam: 25 }));
 
     // Ordenados por rareza
-    const lista = items ? [...CFG.items].sort((a, b) => a.rareza - b.rareza) : tipos, cols = items ? 8 : 5, lado = items ? 78 : 118, px = items ? 86.5 : 136, paso = (items ? 88 : 134) + aire * 0.02, y0 = 160 + lado / 2 + 10 + aire * 0.05;
+    const lista = items ? [...CFG.items].sort((a, b) => a.rareza - b.rareza) : tipos, cols = items ? 9 : 5, lado = items ? 70 : 118, px = items ? 77 : 136, paso = (items ? 77 : 134) + aire * 0.02, y0 = 160 + lado / 2 + 10 + aire * 0.05;
     lista.forEach((o, i) => {
       const x = W / 2 + (i % cols - (cols - 1) / 2) * px, y = y0 + Math.floor(i / cols) * paso, tocar = () => { this.elegido = i; this.dibujar(); };
       if (!items) UI.icono(this, x, y, lado, 't_' + o, 0, tocar);
