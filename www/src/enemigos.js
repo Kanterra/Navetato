@@ -124,6 +124,7 @@ window.IA = {
   grande(e, j, s, altura, ataques) {
     const c = e.cfg, furia = e.furioso = j.p.dif.furia || e.hp < e.hpMax / 2;
     if (e.y < altura && !e.libre) { e.y += 150 * s; return; }
+    e.llegando = false;
     if (!e.quietoAhora) { e.x += e.lado * c.velocidad * (furia ? 1.35 : 1) * s; const m = e.radio + 40; if (e.x < m) e.lado = 1; else if (e.x > j.W - m) e.lado = -1; }
     e.reloj -= s;
     if (e.reloj > 0) return;
@@ -156,6 +157,7 @@ window.IA = {
     const c = e.cfg, furia = e.furioso = j.p.dif.furia || e.hp < e.hpMax / 2;
     e.rotation = ABAJO; e.reloj -= s;
     if (e.y < 230 && e.estado === 'mover') { e.y += 170 * s; return; }
+    e.llegando = false;
     if (e.estado === 'aviso') { if (e.reloj <= 0) e.estado = 'embiste'; }
     else if (e.estado === 'embiste') {
       e.y += c.embestida * s; j.estela(e.x, e.y - 50, 0xff6a4a, 1.8);
@@ -226,8 +228,6 @@ window.IA = {
 
   // Columnas de rayos: una donde está la nave y el resto al azar, sin encimarse.
   rayos(e, j, n) {
-    const an = CFG.rayoJefe.ancho, xs = [j.nave.x];
-    for (let k = 0; xs.length < n && k < 60; k++) { const x = Phaser.Math.Between(an / 2, j.W - an / 2); if (xs.every(o => Math.abs(o - x) > an * 1.05)) xs.push(x); }
-    for (const x of xs) j.rayo(x, e.cfg.rayo * e.dano);
+    for (const x of j.columnas(n)) j.rayo(x, e.cfg.rayo * e.dano);
   }
 };

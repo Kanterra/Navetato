@@ -61,6 +61,33 @@ window.Invocaciones = {
       else if (a.hp < a.hpMax) this.barras.fillStyle(0x0a0e1a, 0.8).fillRect(a.x - 13, a.y + 17, 26, 4).fillStyle(0x6fe0a0).fillRect(a.x - 13, a.y + 17, 26 * a.hp / a.hpMax, 4);
     }
   },
+  // Hidra: cada cabeza está unida a la nave por un cuello y muerde al enemigo más cercano que tenga a su alcance.
+  moverCabezas(s, pelea) {
+    const L = this.cabezas, n = this.nave, p = this.p, ALCANCE = 185, POR_CUELLO = 5, abre = Math.min(3.7, 0.75 * (L.length - 1)), viva = n.visible;
+    while (this.cuellos.length < L.length * POR_CUELLO) this.cuellos.push(this.sacar('eslabon', n.x, n.y, 4));
+    this.cuellos.forEach((o, i) => o.setVisible(viva && i < L.length * POR_CUELLO));
+    L.forEach((c, i) => {
+      c.fase += s; c.reloj -= s;
+      let presa = null, d = ALCANCE;
+      if (pelea && c.reloj <= 0) for (const e of this.enemigos) {      // dos cabezas no van al mismo, salvo que sea un jefe
+        if (e.muerto || e.intangible) continue;
+        const q = Math.hypot(e.x - n.x, e.y - n.y) - e.radio;
+        if (q < d && (e.grande || !L.some(o => o !== c && o.presa === e))) { d = q; presa = e; }
+      }
+      c.presa = presa;
+      const a = -Math.PI / 2 + (L.length > 1 ? (i / (L.length - 1) - 0.5) * abre : 0) + Math.sin(c.fase * 1.7) * 0.16, R = 60 + Math.sin(c.fase * 2.3) * 7;
+      const f = Math.min(1, (presa ? 15 : 9) * s);
+      c.x += ((presa ? presa.x : n.x + Math.cos(a) * R) - c.x) * f; c.y += ((presa ? presa.y : n.y + Math.sin(a) * R) - c.y) * f;
+      const mira = presa ? Math.atan2(presa.y - c.y, presa.x - c.x) : a, o = c.img;
+      o.setPosition(c.x, c.y).setVisible(viva).setAlpha(n.alpha); o.rotation = Phaser.Math.Angle.RotateTo(o.rotation, mira, 14 * s);
+      if (presa && Math.hypot(presa.x - c.x, presa.y - c.y) < presa.radio + 12) {
+        c.reloj = 0.75 / (p.ritmo * this.multCadencia);
+        this.danar(presa, this.danoEfecto('mordida') * this.multDano, {}); this.chispas(c.x, c.y, 5, 0x9dff7a); Sonido.tocar('mordida');
+      }
+      const dx = c.x - n.x, dy = c.y - n.y, l = Math.hypot(dx, dy) || 1, curva = Math.sin(c.fase * 2.1 + i) * Math.max(3, 14 - l * 0.05);
+      for (let k = 0; k < POR_CUELLO; k++) { const u = (k + 0.6) / (POR_CUELLO + 0.4), w = Math.sin(u * Math.PI) * curva, e = this.cuellos[i * POR_CUELLO + k]; e.setPosition(n.x + dx * u - dy / l * w, n.y + dy * u + dx / l * w).setAlpha(n.alpha); Arte.escalar(e, 1.05 - u * 0.35); }
+    });
+  },
   herirAliado(a, dano) { a.hp -= Math.max(1, Math.round(dano)); a.destello = 0.08; },
   caeAliado(k) {
     const a = this.aliados[k];

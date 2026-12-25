@@ -2,11 +2,13 @@
 window.Efectos = {
   crearFondo() {
     const { W, H } = this;
-    this.cielo = this.add.tileSprite(0, 0, W, H, 'fondo_azul').setOrigin(0).setDepth(-20).setTint(0xb4b9cc);
-    this.cielo2 = this.add.tileSprite(0, 0, W, H, 'fondo_azul').setOrigin(0).setDepth(-19).setTint(0xb4b9cc).setAlpha(0);
-    this.planeta = Arte.imagen(this, W * 0.8, H * 0.2, 'p_azul').setDepth(-18).setTint(0x9298ac);
+    this.cielo = this.add.tileSprite(0, 0, W, H, 'fondo_azul').setOrigin(0).setDepth(-20).setTint(0x8c92aa);      // más oscuro que en los menús, para que se vean las balas
+    this.cielo2 = this.add.tileSprite(0, 0, W, H, 'fondo_azul').setOrigin(0).setDepth(-19).setTint(0x8c92aa).setAlpha(0);
+    this.planeta = Arte.imagen(this, W * 0.8, H * 0.2, 'p_azul').setDepth(-18).setTint(0x8a90a6);
+    // Capa cercana de estrellas y polvo: pasa más rápido que el fondo y da profundidad. Con gráficos fluidos no se usa.
+    this.capa = this.add.tileSprite(0, 0, W, H, 'fondo_capa').setOrigin(0).setDepth(-17).setBlendMode(1).setAlpha(0.6).setVisible(Progreso.calidad === 'alta');
     this.estrellas = [];
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 26; i++) {
       const p = Math.random();
       this.estrellas.push(Arte.imagen(this, Math.random() * W, Math.random() * H, 'chispa', 0.2 + p * 0.5).setRotation(Math.PI / 2).setAlpha(0.12 + p * 0.3).setTint(0xbfd8ff).setDepth(-17).setData('v', 90 + p * 340));
     }
@@ -25,6 +27,7 @@ window.Efectos = {
   },
   moverFondo(s) {
     this.cielo.tilePositionY = this.cielo2.tilePositionY -= 26 * s;
+    if (this.capa.visible) this.capa.tilePositionY -= 70 * s;
     this.planeta.y += 9 * s; if (this.planeta.y > this.H + 300) this.planeta.y = -320;
     for (const e of this.estrellas) { e.y += e.getData('v') * s; if (e.y > this.H + 20) { e.y = -20; e.x = Math.random() * this.W; } }
     if (this.golpeRojo.alpha > 0) this.golpeRojo.alpha = Math.max(0, this.golpeRojo.alpha - 2.2 * s);
@@ -57,7 +60,7 @@ window.Efectos = {
   explosion(x, y, tam, color) {
     if (this.anim.length < 60 * this.detalle + 10) {
       const i = this.sacar('ex_0', x, y, 9); i.setRotation(Math.random() * 6.28);
-      this.anim.push({ i, t: 0, dura: 0.38 + tam * 0.0016, cuadros: 14, k: tam / 58 });
+      this.anim.push({ i, t: 0, dura: 0.42 + tam * 0.0018, cuadros: 18, k: tam / 58 });
       Arte.escalar(i, tam / 58);
     }
     this.brillo('brillo', x, y, { de: tam / 40, a: tam / 22, dura: 0.16, color: 0xffe2b0, alfa: 0.85 });
@@ -103,9 +106,10 @@ window.Efectos = {
   cartel(t, color, chico) {
     Trabas.anotar('cartel');
     this.tweens.killTweensOf([this.tCartel, this.tCartel2]);
-    this.tCartel.setText(T(t)).setColor(color || '#ffffff').setAlpha(1).setScale(1.5);
-    this.tCartel2.setText(T(chico || '')).setAlpha(chico ? 1 : 0);
-    this.tweens.add({ targets: this.tCartel, scale: 1, duration: 260, ease: 'Back.Out' });
+    this.tCartel.setText(T(t)).setColor(color || '#ffffff').setAlpha(1);
+    const k = Math.min(1, 690 / this.tCartel.width); this.tCartel.setScale(k * 1.5);      // si es largo, se achica hasta entrar
+    this.tCartel2.setText(T(chico || '')).setAlpha(chico ? 1 : 0); this.tCartel2.setScale(Math.min(1, 690 / Math.max(1, this.tCartel2.width)));
+    this.tweens.add({ targets: this.tCartel, scale: k, duration: 260, ease: 'Back.Out' });
     this.tweens.add({ targets: [this.tCartel, this.tCartel2], alpha: 0, delay: 1500, duration: 350 });
   },
 

@@ -1,6 +1,6 @@
 // VALORES PARA AJUSTAR EL JUEGO
 // Cambiá un número, guardá y recargá la página (F5).
-// Distancias en píxeles (el ancho de la pantalla mide 720) y tiempos en segundos. Los porcentajes van como 0.12 = 12%.
+// Distancias en píxeles (en la pelea, el ancho de la pantalla mide lo que dice 'mundo') y tiempos en segundos. Los porcentajes van como 0.12 = 12%.
 window.CFG = {
   desbloquearTodo: false,   // true = todas las naves, objetos y dificultades abiertos, para probar
 
@@ -13,6 +13,7 @@ window.CFG = {
     invulnerable: 0.5,      // tras recibir un golpe
     iman: 100               // distancia a la que se atraen las piezas
   },
+  mundo: 640,               // ancho de lo que se ve en la pelea. Menos = todo más grande (los menús miden siempre 720)
   defensaMitad: 12,         // con esta defensa se recibe la mitad del daño. Vale para la nave y para los enemigos
   esquivaMax: 0.6,
   criticoMultiplica: 2,
@@ -21,12 +22,13 @@ window.CFG = {
   oleadas: {
     campana: 20,            // en esta aparece el jefe final
     dura: 60,
-    capitanCada: 3, miniJefeCada: 5, entraCapitan: 12, entraMiniJefe: 22,
-    miniJefe: { escala: 0.72, hp: 0.4 },          // el mini jefe es uno de los 4 jefes, más chico y con menos HP
-    jefeFinal: { hp: 0.55, seDebilita: 90 },      // pasados esos segundos recibe cada vez más daño, para que la pelea no sea eterna
+    capitanCada: 3, miniJefeCada: 5, entraCapitan: 9, entraMiniJefe: 19, 
+    hpCapitan: [0.85, 1.35],                      // multiplica el HP de los capitanes: en la oleada 3 y de la 15 en adelante
+    miniJefe: { escala: 0.72, hp: [0.36, 0.52] },         // el mini jefe es uno de los 4 jefes, más chico y con menos HP
+    jefeFinal: { hp: 0.6, seDebilita: 80 },      // pasados esos segundos recibe cada vez más daño, para que la pelea no sea eterna
     // Cuánto crecen los enemigos: 1 + a × (oleada − 1) + b × (oleada − 1)²
     hp: { a: 0.13, b: 0.07 }, dano: { a: 0.07, b: 0.0075 },
-    cada: { primera: 1.35, ultima: 0.52 },        // segundos entre enemigos al empezar la oleada 1 y la 20 (al final de cada una, 30% menos)
+    cada: { primera: 1.5, ultima: 0.53 },        // segundos entre enemigos al empezar la oleada 1 y la 20 (al final de cada una, 30% menos)
     infinito: { hp: 1.13, dano: 1.05 },           // después de la 20, cada oleada multiplica por esto
     maximoEnemigos: 45, maximoQuietos: 7
   },
@@ -69,6 +71,10 @@ window.CFG = {
     coloso:     { nombre: 'El Coloso', hp: 2700, dano: 1, defensa: 7, velocidad: 55, radio: 86, exp: 40, piezas: 25, pausa: 1.6, bala: 340, rayo: 2 },
     oraculo:    { nombre: 'El Oráculo', hp: 2000, dano: 1, defensa: 2, velocidad: 0, radio: 76, exp: 40, piezas: 25, pausa: 1.3, bala: 240, rayo: 2 }
   },
+  // Antes de que aparezcan ya caen sus ataques. Entran por un lugar al azar y, hasta llegar a su puesto, reciben solo una parte del daño.
+  llegada: { dura: 4, cada: 0.85, blindaje: 0.2 },
+  // Aguante: segundos que como mínimo tardan en caer. Lo que pasa de ese ritmo de daño les hace solo 'resto'. A las naves flojas no las afecta.
+  aguante: { capitan: 15, mini: 18, final: 42, resto: 0.06 },
   rayoJefe: { aviso: 0.95, dura: 0.4, ancho: 96 },
 
   // ---------- TORRETAS ----------
@@ -79,9 +85,12 @@ window.CFG = {
     dispersion: { nombre: 'Dispersión', familia: 'balistica', dano: 8,  cada: 0.75, bala: 950,  precio: 21, texto: '6 balas de corto alcance', balas: 6, abre: 42, alcance: 0.38, color: 0xffb060 },
     laser:      { nombre: 'Láser',      familia: 'energia',   dano: 15, cada: 0.5,  bala: 1700, precio: 25, texto: 'Atraviesa a todos', perfora: 99, color: 0xb98aff },
     electrica:  { nombre: 'Eléctrica',  familia: 'energia',   dano: 13, cada: 0.6,  bala: 900,  precio: 24, texto: 'Salta a 3 enemigos más', salta: 3, color: 0xfff27a },
+    criogenica: { nombre: 'Criogénica', familia: 'energia',   dano: 15, cada: 0.8,  bala: 760,  precio: 24, texto: 'Estalla en hielo y frena', explota: 72, hiela: 1.6, color: 0x9fe8ff },
     buscadora:  { nombre: 'Buscadora',  familia: 'autonoma',  dano: 14, cada: 0.5,  bala: 620,  precio: 21, texto: 'Sus balas persiguen', giro: 7, color: 0x6ff0e4 },
     centinela:  { nombre: 'Centinela',  familia: 'autonoma',  dano: 17, cada: 0.45, bala: 950,  precio: 26, texto: 'Apunta sola, también atrás', apunta: true, color: 0x7dffb8 },
+    bumeran:    { nombre: 'Búmeran',    familia: 'autonoma',  dano: 19, cada: 1.15, bala: 900,  precio: 25, texto: 'Va, corta a todos y vuelve', apunta: true, perfora: 99, vuelve: 0.55, color: 0xd6ff6a },
     misil:      { nombre: 'Misil',      familia: 'explosiva', dano: 28, cada: 1.35, bala: 520,  precio: 26, texto: 'Explota en área', giro: 2.5, explota: 95, color: 0xffa060 },
+    lanzallamas: { nombre: 'Lanzallamas', familia: 'explosiva', dano: 5, cada: 0.12, bala: 640,  precio: 24, texto: 'Fuego corto que quema a todos', perfora: 99, llama: true, abre: 26, alcance: 0.46, quema: 0.12, color: 0xff8a2a },
     minas:      { nombre: 'Minas',      familia: 'explosiva', dano: 40, cada: 1.7,              precio: 22, texto: 'Las deja detrás de la nave', mina: true, explota: 90, color: 0xe6f07a },
     armadura:   { nombre: 'Armadura',   familia: 'blindaje',  choque: 45, defensa: 4, hp: 2,    precio: 20, texto: 'No dispara: protege' },
     escudo:     { nombre: 'Escudo',     familia: 'blindaje',  escudo: 14, hp: 1,                precio: 24, texto: 'Frena un golpe y se recarga' },
@@ -116,6 +125,11 @@ window.CFG = {
     { nombre: 'Atrás der.',  x: 13,  y: 14, angulo: 10 }
   ],
 
+  lugares2: [   // solo la nave Duelista
+    { nombre: 'Izquierda', x: -13, y: -2, angulo: 0 },
+    { nombre: 'Derecha',   x: 13,  y: -2, angulo: 0 }
+  ],
+
   // ---------- NAVES ----------
   // da = con qué empieza (se suma con las mejoras). por = desventaja que recorta el total durante toda la partida: { dano: 0.8 } = 20% menos siempre.
   // regla = su mecánica única (está programada en el juego; acá se ajustan sus números).
@@ -127,13 +141,13 @@ window.CFG = {
       reglas: ['Cada punto de defensa da +1,5% de daño', 'Al recibir un golpe suelta una onda que daña alrededor', 'No puede esquivar'], pide: { hp: 40 } },
     { id: 'centella', nombre: 'Centella', color: 0xffe066, torretas: ['dispersion'], da: { cadencia: 0.1, hp: -1 }, regla: 'calentando', sube: 0.025, tope: 0.7,
       reglas: ['Mientras no la golpean gana +2,5% de velocidad de ataque por segundo, hasta +70%', 'Cada golpe le quita la mitad de lo ganado'], pide: { cadencia: 0.6 } },
-    { id: 'canonera', nombre: 'Cañonera', color: 0xff9a5c, torretas: ['misil', 'minas'], da: { tamano: 0.2, velocidad: -0.2 }, regla: 'cadena', parte: 0.4, radio: 85,
+    { id: 'canonera', nombre: 'Cañonera', color: 0xff9a5c, torretas: ['misil', 'minas'], da: { tamano: 0.2, velocidad: -0.15 }, regla: 'cadena', parte: 0.5, radio: 85,
       reglas: ['Los enemigos destruidos explotan y dañan a los de al lado', 'Explosiones 20% más grandes'], pide: { tamano: 0.6 } },
     { id: 'fantasma', nombre: 'Fantasma', color: 0xc9b8ff, torretas: ['laser'], da: { esquiva: 0.25, hp: -3 }, regla: 'espectral', dura: 2.5, tope: 0.75,
       reglas: ['Al esquivar un golpe hace daño doble por 2,5 segundos', 'Puede llegar a 75% de esquiva (las demás, 60%)', 'Los aumentos de HP le rinden la mitad'], pide: { esquiva: 0.2 } },
     { id: 'chatarrera', nombre: 'Chatarrera', color: 0xe0b07a, torretas: ['basica'], da: { cosecha: 8, iman: 0.5 }, por: { dano: 0.92 }, regla: 'chatarra', cadaPiezas: 8, tope: 1, misilCada: 12, misil: 30,
       reglas: ['+1% de daño por cada 8 piezas que tengas guardadas, hasta +100%', 'Cada 12 piezas recogidas lanza un misil', 'Reciclar devuelve todo el precio'], pide: { juntadas: 900 } },
-    { id: 'cazadora', nombre: 'Cazadora', color: 0xff7f93, torretas: ['centinela'], da: { critico: 0.12 }, por: { hp: 0.75 }, regla: 'trofeos', dano: 0.1,
+    { id: 'cazadora', nombre: 'Cazadora', color: 0xff7f93, torretas: ['centinela'], da: { critico: 0.12 }, por: { hp: 0.85 }, regla: 'trofeos', dano: 0.1,
       reglas: ['Cada capitán o jefe vencido da +10% de daño para siempre', 'Capitanes y jefes sueltan dos cajas', 'Sus críticos ignoran la defensa'], pide: { dificultad: 1 } },
     { id: 'arsenal', nombre: 'Arsenal', color: 0xf2f5ff, torretas: ['electrica', 'laser'], da: {}, por: { dano: 0.82 }, regla: 'seis', precioItems: 1.25,
       reglas: ['Lleva 6 torretas en vez de 4', 'Los items le cuestan 25% más'], pide: { dificultad: 2 } },
@@ -155,20 +169,36 @@ window.CFG = {
       reglas: ['Cada punto de suerte da +1% de daño'], pide: { suerte: 8 } },
     { id: 'ignea', nombre: 'Ígnea', color: 0xff9040, torretas: ['dispersion', 'basica'], da: { defensa: -3 }, por: { hp: 0.85 }, regla: 'ignea', efectos: { fuego: 1.5 }, radio: 130,
       reglas: ['Sus golpes tienen 30% de prender fuego', 'Los que caen en llamas contagian a los de al lado'], pide: { dano: 0.6 } },
-    { id: 'tormenta', nombre: 'Tormenta', color: 0xb48aff, torretas: ['electrica'], da: { hp: -3 }, regla: 'tormenta', cada: 3.5, rayos: 3,
-      reglas: ['Cada 3,5 segundos le caen rayos a los 3 enemigos más cercanos'], pide: { bajas: 1200 } },
+    { id: 'tormenta', nombre: 'Tormenta', color: 0xb48aff, torretas: ['electrica'], da: { hp: -2 }, regla: 'tormenta', cada: 3, rayos: 3,
+      reglas: ['Cada 3 segundos le caen rayos a los 3 enemigos más cercanos'], pide: { bajas: 1200 } },
     { id: 'geminis', nombre: 'Géminis', color: 0x7ff0d8, torretas: ['basica', 'basica'], da: {}, por: { dano: 0.78 }, regla: 'geminis', efectos: { espejo: 1.67 },
       reglas: ['Cada disparo tiene 25% de salir doble'], pide: { cadencia: 1 } },
     { id: 'cronos', nombre: 'Cronos', color: 0xd9c27a, torretas: ['centinela'], da: { velocidad: -0.25, hp: 2 }, regla: 'cronos', balas: 0.8, lento: 2, freno: 0.4,
       reglas: ['Las balas enemigas van 20% más lentas', 'Al recibir un golpe frena el tiempo por 2 segundos'], pide: { sinGolpes: 3 } },
-    { id: 'ingeniera', nombre: 'Ingeniera', color: 0xf2a65a, torretas: ['centinela', 'minas'], da: {}, por: { cadencia: 0.9 }, regla: 'ingeniera', cada: 2,
+    { id: 'ingeniera', nombre: 'Ingeniera', color: 0xf2a65a, torretas: ['centinela', 'minas', 'basica'], da: {}, por: { cadencia: 0.95 }, regla: 'ingeniera', cada: 2,
       reglas: ['Cada 2 oleadas arma un item gratis'], pide: { nivel: 25 } },
-    { id: 'coleccionista', nombre: 'Coleccionista', color: 0xe08aff, torretas: ['basica'], da: { hp: -1 }, regla: 'coleccion', dano: 0.02, precioArmas: 1.25,
-      reglas: ['Cada item distinto da +2% de daño', 'Las torretas le cuestan 25% más'], pide: { items: 35 } },
-    { id: 'cristal', nombre: 'Cristal', color: 0xffa8e8, torretas: ['laser', 'basica'], da: { dano: 0.6 }, regla: 'cristal', tope: 6,
+    { id: 'coleccionista', nombre: 'Coleccionista', color: 0xe08aff, torretas: ['basica'], da: { hp: -1 }, regla: 'coleccion', dano: 0.03, precioArmas: 1.25,
+      reglas: ['Cada item distinto da +3% de daño', 'Las torretas le cuestan 25% más'], pide: { items: 35 } },
+    { id: 'cristal', nombre: 'Cristal', color: 0xffa8e8, torretas: ['laser', 'basica'], da: { dano: 0.8 }, regla: 'cristal', tope: 6,
       reglas: ['Frena el primer golpe de cada oleada', 'Nunca puede tener más de 6 de HP'], pide: { sinGolpes: 6 } },
     { id: 'singular', nombre: 'Singular', color: 0x8f6bff, torretas: ['buscadora', 'electrica'], da: { velocidad: -0.25 }, por: { dano: 0.88, hp: 0.85 }, regla: 'singular', efectos: { agujero: 0.75 },
-      reglas: ['Cada 12 segundos abre un agujero negro que atrae y daña'], pide: { dificultad: 3 } }
+      reglas: ['Cada 12 segundos abre un agujero negro que atrae y daña'], pide: { dificultad: 3 } },
+    { id: 'cometa', nombre: 'Cometa', color: 0x59e0c8, torretas: ['basica', 'lanzallamas'], da: { velocidad: 0.2 }, por: { hp: 0.85 }, regla: 'cometa', quieta: 0.7, tope: 1.5,
+      reglas: ['En movimiento hace hasta +50% de daño', 'Si se queda quieta hace 30% menos'], pide: { velocidad: 150 } },
+    { id: 'eco', nombre: 'Eco', color: 0xc8d8ff, torretas: ['electrica', 'basica'], da: { defensa: 1 }, por: { dano: 0.9 }, regla: 'eco', efectos: { reflejo: 2 },
+      reglas: ['Devuelve 40% de las balas que la tocan, sin recibir daño'], pide: { oleada: 15 } },
+    { id: 'tahur', nombre: 'Tahúr', color: 0xff5fa8, torretas: ['dispersion', 'basica'], da: { suerte: 4 }, por: { hp: 0.9 }, regla: 'tahur', dado: [-0.2, -0.1, 0.1, 0.25, 0.45, 0.7], precios: [0.6, 1.3],
+      reglas: ['Cada oleada tira un dado: su daño va de −20% a +70%', 'En la tienda cada precio sale al azar: de −40% a +30%'], pide: { suerte: 15 } },
+    { id: 'serafin', nombre: 'Serafín', color: 0xfff0b0, torretas: ['laser'], da: { regen: 0.15 }, por: { dano: 0.85 }, regla: 'serafin', pulso: 31, radio: 230,
+      reglas: ['Cada HP que recupera suelta un pulso que daña alrededor', 'También cuenta lo que se cura con el HP lleno'], pide: { regen: 30 } },
+    { id: 'titan', nombre: 'Titán', color: 0xa8b4c8, torretas: ['pesada', 'basica'], da: { hp: 6, velocidad: -0.2 }, regla: 'titan', dano: 0.02 / 3, grande: 1.35,
+      reglas: ['Cada 3 puntos de HP máximo dan +2% de daño', 'Es más grande: es más fácil que la golpeen'], pide: { hp: 60 } },
+    { id: 'parca', nombre: 'Parca', color: 0x9a5cff, torretas: ['bumeran', 'basica'], da: {}, por: { hp: 0.85 }, regla: 'parca', efectos: { remate: 2 }, jefes: 0.06,
+      reglas: ['Destruye al instante a los enemigos con menos de 24% de HP', 'A capitanes y jefes, con menos de 6%'], pide: { jefes: 8 } },
+    { id: 'duelista', nombre: 'Duelista', color: 0xff9f6a, torretas: ['basica', 'pesada'], da: { critico: 0.08 }, regla: 'duelo', poder: 1.5,
+      reglas: ['Lleva solo 2 torretas, pero hacen 50% más de daño'], pide: { nivelTorreta: 4 } },
+    { id: 'hidra', nombre: 'Hidra', color: 0x5fd86a, torretas: ['basica', 'criogenica'], da: {}, por: { dano: 0.85 }, regla: 'hidra', efectos: { cabeza: 3 }, crece: 5,
+      reglas: ['Tiene 3 cabezas que muerden a los que se acercan', 'Le crece otra cabeza cada 5 oleadas'], pide: { naves: 5 } }
   ],
 
   // ---------- EXPERIENCIA, PIEZAS Y TIENDA ----------
@@ -295,10 +325,19 @@ window.CFG = {
     { id: 'herramientas', nombre: 'Caja de herramientas', rareza: 2, precio: 26, clase: 'ingeniera', da: { danoFijo: 1, hp: 2, defensa: 1 } },
     { id: 'vitrina',   nombre: 'Vitrina',             rareza: 4, precio: 76, clase: 'coleccionista', da: { danoFijo: 3, hp: 5, suerte: 4 } },
     { id: 'prisma',    nombre: 'Prisma puro',         rareza: 4, precio: 78, clase: 'cristal',    da: { dano: 0.5, hp: -4 } },
-    { id: 'gravedad',  nombre: 'Lente gravitacional', rareza: 3, precio: 44, clase: 'singular',   da: { tamano: 0.25, iman: 1 } }
+    { id: 'gravedad',  nombre: 'Lente gravitacional', rareza: 3, precio: 44, clase: 'singular',   da: { tamano: 0.25, iman: 1 } },
+    { id: 'colacometa', nombre: 'Cola de cometa',     rareza: 3, precio: 44, clase: 'cometa',     da: { velocidad: 0.1 }, efecto: 'impulso', texto: 'En movimiento, la nave hace +25% de daño' },
+    { id: 'espejado',  nombre: 'Casco espejado',      rareza: 3, precio: 46, clase: 'eco',        da: {}, efecto: 'reflejo', texto: '20% de devolver las balas que te tocan' },
+    { id: 'dado',      nombre: 'Dado cargado',        rareza: 2, precio: 26, clase: 'tahur',      da: { suerte: 4, critico: 0.05 } },
+    { id: 'halo',      nombre: 'Halo',                rareza: 3, precio: 44, clase: 'serafin',    da: { regen: 0.15, robo: 0.02 } },
+    { id: 'corazontitan', nombre: 'Corazón de titán', rareza: 3, precio: 44, clase: 'titan',      da: { hp: 9, velocidad: -0.06 } },
+    { id: 'guadana',   nombre: 'Guadaña',             rareza: 3, precio: 46, clase: 'parca',      da: { critico: 0.05 }, efecto: 'remate', texto: 'Destruye al instante a los enemigos con menos de 12% de HP' },
+    { id: 'guante',    nombre: 'Guante de duelo',     rareza: 3, precio: 45, clase: 'duelista',   da: { dano: 0.12, critico: 0.12 } },
+    { id: 'escama',    nombre: 'Huevo de hidra',      rareza: 3, precio: 45, clase: 'hidra',      da: { hp: 2 }, efecto: 'cabeza', texto: 'Suma una cabeza que muerde a los que se acercan' }
   ],
   // Números de los efectos de items
-  efectos: { pulso: 60, tesla: 45, tormenta: 26, fuego: 8, satelite: 26, agujero: 40, detonador: 0.8 },   // daño base (crece con tu bonus de daño y la oleada)
+  efectos: { pulso: 60, tesla: 45, tormenta: 26, fuego: 8, satelite: 26, agujero: 40, detonador: 0.8, reflejo: 34, mordida: 17 },   // daño base (crece con tu bonus de daño y la oleada)
+  remate: 0.12,             // parte de HP a la que se destruye de un golpe, por cada item o efecto 'remate'
 
   // El color "peligro" es solo para balas y ataques enemigos.
   color: {

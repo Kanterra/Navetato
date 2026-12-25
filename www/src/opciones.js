@@ -5,21 +5,21 @@ class Opciones extends Phaser.Scene {
 
   dibujar() {
     UI.vaciar(this);
-    const { W, H } = Pantalla, y0 = H / 2 - 470;
-    this.add.rectangle(W / 2, H / 2, W, H, 0x04060f, 0.9).setInteractive();
-    UI.caja(this, W / 2, H / 2, 680, 980, { color: CFG.color.panelOscuro, borde: 0x3d5a94 });
-    titulo(this, W / 2, y0 + 50, 'Opciones', 50);
-    this.control(W, y0 + 122, 'Música', 'musica');
-    this.control(W, y0 + 254, 'Disparos', 'disparos');
-    this.control(W, y0 + 386, 'Otros sonidos', 'efectos');
-    const elegir = (y, lista, actual, poner) => lista.forEach(([v, t], i) => UI.boton(this, 215 + i * 290, y, 276, 68, t, () => { poner(v); this.dibujar(); }, { principal: actual === v, tam: 26 }));
-    texto(this, 70, y0 + 524, 'Gráficos', 29, '#ffffff', '800').setOrigin(0, 0.5);
-    elegir(y0 + 584, [['alta', 'Alta'], ['fluida', 'Más fluida']], Progreso.calidad, v => { Progreso.calidad = v; Progreso.guardar(); });
-    texto(this, W / 2, y0 + 646, 'Si el juego se traba, elegí "Más fluida". La nitidez cambia al volver al menú.', 17, CFG.color.suave).setWordWrapWidth(600);
-    texto(this, 70, y0 + 706, 'Idioma', 29, '#ffffff', '800').setOrigin(0, 0.5);
-    elegir(y0 + 766, Idiomas.LISTA, Progreso.idioma, v => this.idioma(v));
-    UI.boton(this, W / 2, y0 + 876, 440, 82, 'Listo', () => { Progreso.guardar(); this.scene.stop(); }, { principal: true, tam: 30 });
-    if (Anuncios.enPrueba && Trabas.activo) texto(this, W / 2, H / 2 + 516, 'FPS ' + Math.round(this.game.loop.actualFps) + '  ·  ' + Progreso.calidad + '  ·  ' + Trabas.texto(), 16, CFG.color.suave).setWordWrapWidth(690);
+    const { W, H } = Pantalla, y0 = H / 2 - 555;
+    this.add.rectangle(W / 2, H / 2, W, H, 0x04060f, 0.92).setInteractive();
+    UI.caja(this, W / 2, H / 2 - 20, 700, 1070, { color: CFG.color.panelOscuro, borde: 0x3d5a94 });
+    titulo(this, W / 2, y0 + 50, 'Opciones', 54);
+    this.control(W, y0 + 118, 'Música', 'musica');
+    this.control(W, y0 + 266, 'Disparos', 'disparos');
+    this.control(W, y0 + 414, 'Otros sonidos', 'efectos');
+    const elegir = (y, lista, actual, poner) => lista.forEach(([v, t], i) => UI.boton(this, 198 + i * 324, y, 314, 88, t, () => { poner(v); this.dibujar(); }, { principal: actual === v, tam: 33 }));
+    texto(this, 40, y0 + 570, 'Gráficos', 33, '#ffffff', '800').setOrigin(0, 0.5);
+    elegir(y0 + 640, [['alta', 'Alta'], ['fluida', 'Más fluida']], Progreso.calidad, v => { Progreso.calidad = v; Progreso.guardar(); });
+    texto(this, W / 2, y0 + 724, 'Si el juego se traba, elegí "Más fluida". La nitidez cambia al volver al menú.', 25, '#c9d6f4').setWordWrapWidth(630).setLineSpacing(-3);
+    texto(this, 40, y0 + 786, 'Idioma', 33, '#ffffff', '800').setOrigin(0, 0.5);
+    elegir(y0 + 856, Idiomas.LISTA, Progreso.idioma, v => this.idioma(v));
+    UI.boton(this, W / 2, y0 + 990, 638, 104, 'Listo', () => { Progreso.guardar(); this.scene.stop(); }, { principal: true, tam: 42 });
+    if (Anuncios.enPrueba && Trabas.activo) texto(this, W / 2, y0 + 1084, 'FPS ' + Math.round(this.game.loop.actualFps) + '  ·  ' + Progreso.calidad + '  ·  ' + Trabas.texto(), 22, CFG.color.suave).setWordWrapWidth(700).setLineSpacing(-4);
   }
 
   idioma(v) {   // también cambia lo que quedó detrás: el menú o la pausa
@@ -31,10 +31,12 @@ class Opciones extends Phaser.Scene {
 
   control(W, y, nombre, dato) {
     const v = Progreso[dato], poner = n => { Progreso[dato] = Phaser.Math.Clamp(n, 0, 10); Sonido.volumen(); this.dibujar(); if (dato === 'efectos') Sonido.tocar('pieza'); if (dato === 'disparos') Sonido.tocar('d_basica'); };
-    texto(this, 70, y, nombre, 29, '#ffffff', '800').setOrigin(0, 0.5);
-    texto(this, W - 70, y, v ? v * 10 + '%' : 'Apagado', 26, v ? CFG.color.oro : CFG.color.suave, '800').setOrigin(1, 0.5);
-    UI.boton(this, 108, y + 64, 76, 70, '−', () => poner(v - 1), { tam: 42 });
-    UI.boton(this, W - 108, y + 64, 76, 70, '+', () => poner(v + 1), { tam: 42 });
-    for (let i = 1; i <= 10; i++) UI.caja(this, 138 + i * 40.5, y + 64, 34, 56, { color: i <= v ? CFG.color.principal : 0x34405f, accion: () => poner(i), sombra: false });
+    texto(this, 40, y, nombre, 33, '#ffffff', '800').setOrigin(0, 0.5);
+    texto(this, W - 40, y, v ? v * 10 + '%' : 'Apagado', 31, v ? CFG.color.oro : '#c9d6f4', '800').setOrigin(1, 0.5);
+    UI.boton(this, 88, y + 74, 96, 88, '−', () => poner(v - 1), { tam: 54 });
+    UI.boton(this, W - 88, y + 74, 96, 88, '+', () => poner(v + 1), { tam: 54 });
+    for (let i = 1; i <= 10; i++) UI.placa(this, 'ui_panel', 124 + i * 42.9, y + 74, 38, 66, 14, i <= v ? CFG.color.principal : 0x34405f);
+    // Toda la barra se puede tocar: elige el valor del lugar tocado.
+    const zona = this.add.zone(W / 2, y + 74, 432, 88).setInteractive(); zona.on('pointerdown', p => poner(Math.ceil((p.x / Pantalla.R - 145) / 42.9)));
   }
 }

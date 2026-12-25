@@ -96,6 +96,14 @@ window.Sonido = {
     f = barrido(700, 1300, 4); crear('d_buscadora', 0.11, 0.14, 0.09, (t, x) => Math.sin(f(x)) * (1 - x) ** 2);
     f = barrido(900, 620, 5); crear('d_centinela', 0.08, 0.15, 0.09, (t, x) => cuad(f(x)) * 0.45 * (1 - x) ** 2);
     lp = 0; crear('d_misil', 0.42, 0.35, 0.12, (t, x) => { lp += (ruido() - lp) * (0.08 + x * 0.3); return lp * 1.8 * Math.sin(Math.PI * Math.min(1, x * 1.3 + 0.1)) * (1 - x); });
+    lp = 0; crear('d_lanzallamas', 0.42, 0.26, 0.24, (t, x) => { lp += (ruido() - lp) * (0.1 + 0.08 * Math.sin(t * 60)); return lp * 2 * Math.sin(Math.PI * Math.min(1, x * 1.15 + 0.08)); }, 0.2);
+    f = barrido(1500, 520, 4); crear('d_criogenica', 0.2, 0.2, 0.1, (t, x) => (Math.sin(f(x)) + 0.4 * Math.sin(f(x) * 2.01)) * 0.6 * (1 - x) ** 2);
+    crear('d_bumeran', 0.36, 0.2, 0.12, (t, x) => Math.sin(PI2 * (300 + 60 * Math.sin(t * 95)) * t) * (0.55 + 0.45 * Math.sin(t * 95)) * Math.sin(Math.PI * Math.min(1, x + 0.12)) * 0.8);
+    crear('hielo', 0.34, 0.3, 0.08, (t, x) => (Math.sin(PI2 * 2350 * t) * 0.35 + Math.sin(PI2 * 3170 * t) * 0.25 + ruido() * 0.5 * Math.exp(-x * 16)) * (1 - x) ** 3, 0.2);
+    crear('mordida', 0.13, 0.34, 0.07, (t, x) => (cuad(PI2 * (170 - 90 * x) * t) * 0.4 + ruido() * 0.5 * Math.exp(-x * 9)) * (1 - x) ** 2, 0.25);
+    f = barrido(260, 640, 2); crear('pulso', 0.5, 0.3, 0.25, (t, x) => (Math.sin(f(x)) + 0.5 * Math.sin(f(x) * 1.5)) * 0.6 * Math.sin(Math.PI * Math.min(1, x + 0.1)) * (1 - x));
+    f = barrido(900, 110, 5); crear('remate', 0.26, 0.36, 0.06, (t, x) => (Math.sin(f(x)) * 0.6 + ruido() * 0.4 * Math.exp(-x * 10)) * (1 - x) ** 1.6);
+    crear('dado', 0.6, 0.4, 0.3, (t, x) => { let v = 0; [0, 0.09, 0.17, 0.27, 0.4].forEach(k => { const u = t - k; if (u > 0) v += (ruido() * 0.6 + Math.sin(PI2 * 780 * u)) * Math.exp(-u * 60); }); return v * 0.6; });
     crear('d_minas', 0.1, 0.22, 0.1, (t, x) => Math.sin(PI2 * 240 * t) * (1 - x) ** 3);
     f = barrido(300, 760, 2); crear('d_lanzar', 0.26, 0.22, 0.15, (t, x) => (Math.sin(f(x)) + 0.3 * Math.sin(f(x) * 2)) * Math.sin(Math.PI * x) * 0.8);
     f = barrido(210, 38, 2); crear('agujero', 1.1, 0.4, 0.5, (t, x) => (Math.sin(f(x)) + 0.4 * Math.sin(f(x) * 1.5 + 3 * Math.sin(t * 22))) * Math.sin(Math.PI * Math.min(1, x * 1.2)) * 0.7);

@@ -19,8 +19,8 @@ window.Arte = {
 
   // Nave con sus torretas puestas. Devuelve la lista de imágenes.
   nave(e, x, y, clase, torretas, escala) {
-    const s = [this.imagen(e, x, y, 'naveG_' + clase, escala)], l = clase === 'arsenal' ? CFG.lugares6 : CFG.lugares;
-    torretas.forEach((t, i) => { if (t) s.push(this.imagen(e, x + l[i].x * escala, y + l[i].y * escala, 't_' + (t.tipo || t), 0.5 * escala).setRotation((l[i].angulo - 90) * Math.PI / 180)); });
+    const s = [this.imagen(e, x, y, 'naveG_' + clase, escala)], l = Partida.lugaresDe(CFG.clases.find(c => c.id === clase)), k = l.length === 2 ? 0.65 : 0.5;
+    torretas.forEach((t, i) => { if (t) s.push(this.imagen(e, x + l[i].x * escala, y + l[i].y * escala, 't_' + (t.tipo || t), k * escala).setRotation((l[i].angulo - 90) * Math.PI / 180)); });
     return s;
   },
 

@@ -16,40 +16,49 @@ window.UI = {
     c.add(p);
     if (o.accion) {
       const claro = Phaser.Display.Color.IntegerToColor(o.color).brighten(14).color;
-      f.setInteractive({ useHandCursor: true });
-      f.on('pointerover', () => { f.tint = claro; }).on('pointerout', () => { f.tint = o.color; c.setScale(1); }).on('pointerdown', () => c.setScale(0.97))
-        .on('pointerup', () => { c.setScale(1); Sonido.tocar('boton'); o.accion(); });
+      // Vale solo si el toque empezó y terminó en el mismo botón, sin arrastrar: así no se compra nada sin querer al soltar el dedo.
+      f.setInteractive({ useHandCursor: true }); c.zona = f;
+      f.on('pointerover', () => { f.tint = claro; }).on('pointerout', () => { f.tint = o.color; c.setScale(1); f.toque = null; }).on('pointerdown', p => { c.setScale(0.97); f.toque = p.id; })
+        .on('pointerup', p => {
+          const vale = f.toque === p.id && Math.hypot(p.x - p.downX, p.y - p.downY) < 36 * Pantalla.R;
+          f.toque = null; c.setScale(1); f.tint = o.color;
+          if (vale) { Sonido.tocar('boton'); o.accion(); }
+        });
     }
     return c;
   },
 
   // Barra de vida o experiencia. Se guarda en e[nombre] y se actualiza con .poner(0 a 1).
-  barra(e, x, y, w, h, color, capa, nombre) {
-    this.placa(e, 'ui_barra', x + w / 2, y + h / 2, w, h, 10, 0x0c1122).setDepth(capa).alpha = 0.92;
-    const f = this.placa(e, 'ui_barra', x + 3, y + h / 2, w - 6, h - 6, 8, color).setOrigin(0, 0.5).setDepth(capa);
+  barra(e, x, y, w, h, color, cont, nombre) {
+    const fondo = this.placa(e, 'ui_barra', x + w / 2, y + h / 2, w, h, 10, 0x0c1122, 0.92), f = this.placa(e, 'ui_barra', x + 3, y + h / 2, w - 6, h - 6, 8, color).setOrigin(0, 0.5);
+    cont.add([fondo, f]);
     e[nombre] = { poner: v => { v = Phaser.Math.Clamp(v, 0, 1); f.setVisible(v > 0.01).setSize(Math.max(16, (w - 6) * v), Math.max(16, h - 6)); } };
   },
 
-  // Texto que se achica si no entra en el ancho.
-  ajustado(e, x, y, t, tam, ancho, color, peso) {
+  // Texto que entra en el ancho: primero se achica un poco; si no alcanza y hay lugar, se parte en renglones.
+  ajustado(e, x, y, t, tam, ancho, color, peso, renglones = 1) {
     const o = texto(e, x, y, t, tam, color, peso);
-    if (o.width > ancho) o.setFontSize(Math.floor(tam * ancho / o.width));
+    if (o.width <= ancho) return o;
+    const k = Math.floor(tam * ancho / o.width);
+    if (renglones < 2 || k >= tam * 0.86) return o.setFontSize(k);
+    o.setWordWrapWidth(ancho).setLineSpacing(-3);
+    for (let s = tam; s > 16 && (o.width > ancho + 1 || o.getWrappedText().length > renglones); s--) o.setFontSize(s - 1);
     return o;
   },
 
   // Botón con precio opcional. Devuelve la lista de objetos.
   boton(e, x, y, w, h, rotulo, accion, o = {}) {
     const f = this.caja(e, x, y, w, h, { color: o.color || (o.principal ? CFG.color.principal : 0x4a5b8c), accion, boton: true });
-    const conPrecio = o.precio !== undefined, tam = o.tam || 27, t = this.ajustado(e, x, y - 1, rotulo, tam, w - (conPrecio ? 90 : 24), '#ffffff', '800').setShadow(0, 2, '#0a1024', 3, false, true);
-    if (o.anuncio && !conPrecio) { t.x += 26; return [f, t, this.pantallita(e, t.x - t.width / 2 - 30, y - 1)]; }
+    const conPrecio = o.precio !== undefined, tam = o.tam || 32, t = this.ajustado(e, x, y - 1, rotulo, tam, w - (conPrecio ? 110 : 28) - (o.anuncio ? 60 : 0), '#ffffff', '800').setShadow(0, 2, '#0a1024', 3, false, true);
+    if (o.anuncio && !conPrecio) { t.x += 28; return [f, t, this.pantallita(e, t.x - t.width / 2 - 34, y - 1)]; }
     if (!conPrecio) return [f, t];
     const n = texto(e, 0, y - 1, o.precio ? String(o.precio) : 'Gratis', tam, o.alcanza === false ? '#ff9b8d' : CFG.color.oro, '800').setOrigin(0, 0.5).setShadow(0, 2, '#0a1024', 3, false, true);
-    const icono = o.precio ? 32 : 0, total = t.width + (rotulo ? 10 : 0) + icono + n.width;
+    const icono = o.precio ? 38 : 0, total = t.width + (rotulo ? 12 : 0) + icono + n.width;
     t.x = x - total / 2 + t.width / 2;
-    const salida = [f, t, n], px = x - total / 2 + t.width + (rotulo ? 10 : 0);
-    if (o.precio) salida.push(Arte.imagen(e, px + 13, y - 1, 'pieza', 0.8));
+    const salida = [f, t, n], px = x - total / 2 + t.width + (rotulo ? 12 : 0);
+    if (o.precio) salida.push(Arte.imagen(e, px + 16, y - 1, 'pieza', 0.98));
     n.x = px + icono;
-    if (o.anuncio) { for (const s of salida.slice(1)) s.x -= 24; salida.push(this.pantallita(e, n.x + n.width + 30, y - 1)); }
+    if (o.anuncio) { for (const s of salida.slice(1)) s.x -= 26; salida.push(this.pantallita(e, n.x + n.width + 32, y - 1)); }
     return salida;
   },
   pantallita(e, x, y) {    // señal de "se consigue mirando un anuncio"
@@ -71,38 +80,70 @@ window.UI = {
     return g;
   },
 
-  // Tarjeta de item, torreta o mejora. x, y = centro. o: { rareza, icono, nombre, tipo, lineas, accion }
+  // Tarjeta de item, torreta o mejora. x, y = centro. o: { rareza, icono, nombre, tipo, lineas, accion, pie }. pie = alto que ocupan los botones de abajo.
   tarjeta(e, x, y, w, h, o) {
-    const r = CFG.rarezas[o.rareza], izq = x - w / 2, arr = y - h / 2, color = '#' + r.color.toString(16).padStart(6, '0');
-    const s = [this.caja(e, x, y, w, h, { color: r.fondo, borde: r.color, accion: o.accion })];
-    s.push(...this.icono(e, izq + 50, arr + 50, 76, o.icono, o.rareza, o.accion));
-    s.push(this.ajustado(e, izq + 98, arr + 34, o.nombre, 25, w - 112, color, '800').setOrigin(0, 0.5));
-    s.push(this.ajustado(e, izq + 98, arr + 64, o.tipo, 18, w - 112, CFG.color.suave).setOrigin(0, 0.5));
-    let cy = arr + 103;
-    for (const l of o.lineas) {
-      const t = texto(e, izq + 18, cy, l.t, 20, l.suave ? CFG.color.suave : l.bueno === undefined ? '#ffffff' : l.bueno ? CFG.color.bueno : CFG.color.malo).setOrigin(0, 0).setAlign('left');
-      t.setY(cy - 12);
-      if (l.largo) t.setWordWrapWidth(w - 32); else if (t.width > w - 32) t.setFontSize(Math.floor(20 * (w - 32) / t.width));
-      cy += Math.max(25, t.height + 2); s.push(t);
+    const r = CFG.rarezas[o.rareza], izq = x - w / 2, arr = y - h / 2, color = '#' + r.color.toString(16).padStart(6, '0'), lado = 86, xt = izq + lado + 26;
+    const s = [this.caja(e, x, y, w, h, { color: r.fondo, borde: r.color, accion: o.accion })]; s[0].tarjeta = true;
+    s.push(...this.icono(e, izq + 12 + lado / 2, arr + 12 + lado / 2, lado, o.icono, o.rareza, o.accion));
+    const n = this.ajustado(e, xt, arr + 12, o.nombre, 29, w - lado - 38, color, '800', 2).setOrigin(0, 0).setAlign('left');
+    const tipo = this.ajustado(e, xt, 0, o.tipo, 23, w - lado - 38, CFG.color.suave).setOrigin(0, 0), alto = n.height + tipo.height;
+    n.setY(arr + 12 + Math.max(0, (lado - alto) / 2)); tipo.setY(n.y + n.height - 1);
+    s.push(n, tipo);
+    // Las líneas van tan grandes como entren.
+    const y0 = arr + lado + 22, cabe = h - lado - 30 - (o.pie || 0);
+    for (let tam = 27; ; tam--) {
+      let cy = y0; const l = o.lineas.map(k => {
+        const t = texto(e, izq + 16, cy, k.t, tam, k.suave ? CFG.color.suave : k.bueno === undefined ? '#ffffff' : k.bueno ? CFG.color.bueno : CFG.color.malo).setOrigin(0, 0).setAlign('left').setLineSpacing(-3).setWordWrapWidth(w - 30);
+        cy += t.height + 1; return t;
+      });
+      if (cy - y0 <= cabe || tam <= 20) { s.push(...l); break; }
+      l.forEach(t => t.destroy());
     }
     return s;
   },
 
-  // Lista de estadísticas: verde si mejora, rojo si empeora.
-  estadisticas(e, x, y, w, p) {
-    const lista = p.estadisticas(), alto = lista.length * 26 + 20;
+  // Lista de estadísticas en una o dos columnas: verde si mejora, rojo si empeora.
+  altoEstadisticas(p, columnas = 1) { return Math.ceil(p.estadisticas().length / columnas) * 37 + 20; },
+  estadisticas(e, x, y, w, p, columnas = 1) {
+    const lista = p.estadisticas(), filas = Math.ceil(lista.length / columnas), alto = this.altoEstadisticas(p, columnas), an = w / columnas;
     const s = [this.caja(e, x + w / 2, y + alto / 2, w, alto, { color: CFG.color.panel })];
     lista.forEach(([n, v, signo], i) => {
-      const cy = y + 23 + i * 26;
-      s.push(texto(e, x + 14, cy, n, 19, CFG.color.suave).setOrigin(0, 0.5));
-      s.push(texto(e, x + w - 14, cy, String(v), 20, signo > 0 ? CFG.color.bueno : signo < 0 ? CFG.color.malo : '#ffffff', '800').setOrigin(1, 0.5));
+      const cx = x + Math.floor(i / filas) * an, cy = y + 28 + i % filas * 37, val = texto(e, cx + an - 18, cy, String(v), 25, signo > 0 ? CFG.color.bueno : signo < 0 ? CFG.color.malo : '#ffffff', '800').setOrigin(1, 0.5);
+      s.push(this.ajustado(e, cx + 18, cy, n, 24, an - 46 - val.width, CFG.color.suave).setOrigin(0, 0.5), val);
     });
     return s;
   },
 
+  // Ventana encima de la pantalla: fondo oscuro que se cierra al tocar afuera. Devuelve dónde empieza el contenido.
+  marco(e, tit, alto, cerrar) {
+    const { W, H } = Pantalla, y0 = H / 2 - alto / 2;
+    e.add.rectangle(W / 2, H / 2, W, H, 0x04060f, 0.84).setInteractive().on('pointerup', p => { if (Math.abs(p.downY / Pantalla.R - H / 2) > alto / 2) cerrar(); });
+    this.caja(e, W / 2, H / 2, 696, alto, { color: CFG.color.panelOscuro, borde: 0x3d5a94 });
+    if (tit) titulo(e, W / 2, y0 + 52, tit, 46);
+    return y0 + (tit ? 100 : 20);
+  },
+
+  // Flechas y puntos para pasar de página. cambiar(n) recibe la página nueva.
+  paginas(e, y, cuantas, actual, cambiar) {
+    if (cuantas < 2) return;
+    const W = Pantalla.W, ir = d => () => cambiar((actual + d + cuantas) % cuantas);
+    for (const d of [-1, 1]) {
+      this.caja(e, W / 2 + d * 236, y, 190, 84, { color: 0x4a5b8c, boton: true, accion: ir(d) });
+      e.add.graphics({ x: W / 2 + d * 236, y: y - 1 }).fillStyle(0xffffff).fillTriangle(-13 * d, -20, -13 * d, 20, 18 * d, 0);
+    }
+    for (let i = 0; i < cuantas; i++) e.add.circle(W / 2 + (i - (cuantas - 1) / 2) * 44, y, i === actual ? 13 : 9, i === actual ? 0x9ff0ff : 0x5a6a9a);
+  },
+  // Pasar de página deslizando el dedo. zona() = [arriba, abajo]; f recibe 1 (siguiente) o -1.
+  deslizar(e, zona, f) {
+    e.input.on('pointerup', p => {
+      const dx = (p.x - p.downX) / Pantalla.R, dy = (p.y - p.downY) / Pantalla.R, y = p.downY / Pantalla.R, [a, b] = zona();
+      if (y > a && y < b && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.4) f(dx < 0 ? 1 : -1);
+    });
+  },
+
   piezas(e, x, y, n) {   // contador alineado a la derecha
-    const t = titulo(e, x, y, String(n), 36, CFG.color.oro).setOrigin(1, 0.5);
-    return [t, Arte.imagen(e, x - t.width - 20, y - 2, 'pieza', 1.05)];
+    const t = titulo(e, x, y, String(n), 44, CFG.color.oro).setOrigin(1, 0.5);
+    return [t, Arte.imagen(e, x - t.width - 22, y - 2, 'pieza', 1.25)];
   },
 
   // Fondo de los menús: espacio con velo oscuro. Se mueve solo.

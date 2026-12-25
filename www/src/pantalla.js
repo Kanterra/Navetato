@@ -4,7 +4,8 @@ window.Pantalla = {
   W: 720, H: 1280, R: 1,
 
   medir() {
-    const a = innerHeight / innerWidth, ancho = Math.min(innerWidth, innerHeight / 1.6) * (window.devicePixelRatio || 1);
+    const z = document.getElementById('juego'), an = z.clientWidth || innerWidth, al = z.clientHeight || innerHeight;      // lo que queda libre de la cámara y de la barra de gestos
+    const a = al / an, ancho = Math.min(an, al / 1.6) * (window.devicePixelRatio || 1);
     this.H = a > 1 ? Math.round(720 * Phaser.Math.Clamp(a, 1.6, 2.25)) : 1280;
     this.R = Progreso.calidad === 'alta' ? Phaser.Math.Clamp(Math.round(ancho / 720 * 4) / 4, 1, 1.5) : 1;
   },

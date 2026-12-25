@@ -78,6 +78,7 @@ window.Carga = {
       if (k % 6 === 0) { s.explosion(200 + k % 40 * 8, 400, 70); s.balaEnemiga(300, 200, 1, 200, 1, k % 4 === 0); s.numero(300, 300, 12, 0xffffff); }
       if (k > 14 && s.enemigos.length) s.danar(s.enemigos[0], 999, {});
       const t = await this.cuadro(); bien = t - antes < 34 ? bien + 1 : 0; if (k > 14) tiempos.push(t - antes); antes = t;
+      if (k === 22) { s.p.torretas = ['lanzallamas', 'criogenica', 'bumeran', 'laser'].map(tipo => ({ tipo, nivel: 1 })); s.p.efectos.cabeza = 1; s.vestirNave(); s.recargas = [0, 0, 0, 0]; s.rayo(200, 0); }
       if (k % 13 === 5) s.cartel(T('¡Nivel {0}!', k), '#8df07a');
       if (k === 39) limite = performance.now() + this.maximoCalma;
       if (k % 5 === 0) avisar(Math.min(1, k / 55));

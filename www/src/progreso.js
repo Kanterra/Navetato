@@ -39,8 +39,9 @@ window.Progreso = {
   dificultadAbierta(i) { return CFG.desbloquearTodo || i <= this.superada; },
   itemAbierto(i) { return !i.clase || CFG.desbloquearTodo || !!this.victorias[i.clase]; },
 
-  ENTEROS: ['hp', 'defensa', 'juntadas', 'invocaciones', 'bajas', 'nivel', 'items', 'oleada', 'suerte', 'sinGolpes'],
-  valor(p, dato) { return { hp: p.hpMax, defensa: p.defensa, juntadas: p.juntadas, invocaciones: p.maxInvocadas, bajas: p.bajas, nivel: p.nivel, items: p.items.length, oleada: p.oleada, sinGolpes: p.sinGolpes }[dato] ?? p.total[dato]; },
+  ENTEROS: ['hp', 'defensa', 'juntadas', 'invocaciones', 'bajas', 'nivel', 'items', 'oleada', 'suerte', 'sinGolpes', 'velocidad', 'regen', 'jefes', 'nivelTorreta', 'naves'],
+  valor(p, dato) { return { hp: p.hpMax, defensa: p.defensa, juntadas: p.juntadas, invocaciones: p.maxInvocadas, bajas: p.bajas, nivel: p.nivel, items: p.items.length, oleada: p.oleada, sinGolpes: p.sinGolpes,
+    velocidad: Math.round(p.velocidad / CFG.nave.velocidad * 100), regen: Math.round(p.total.regen * 60), jefes: p.vencidos, nivelTorreta: Math.max(0, ...p.torretas.map(t => t ? t.nivel : 0)), naves: Object.keys(this.victorias).length }[dato] ?? p.total[dato]; },
 
   // Anota las mejores marcas y devuelve las naves que se acaban de abrir.
   revisar(p) {
@@ -66,8 +67,8 @@ window.Progreso = {
     if (d > this.superada) {
       this.superada = d;
       if (CFG.dificultades[d]) t.push(T('Dificultad nueva: {0}', CFG.dificultades[d].nombre));
-      for (const c of this.revisar(p)) t.push(T('Nave nueva: {0}', c.nombre));
     }
+    for (const c of this.revisar(p)) t.push(T('Nave nueva: {0}', c.nombre));
     this.guardar();
     return t;
   },
@@ -82,7 +83,8 @@ window.Progreso = {
     if (k === 'dificultad') return [T('Superá la dificultad {0} con cualquier nave', CFG.dificultades[v - 1].nombre), ''];
     const nombre = { hp: T('Llegá a {0} de HP máximo en una partida', v), defensa: T('Llegá a {0} de defensa en una partida', v), cadencia: T('Llegá a +{0} de velocidad de ataque en una partida', q(v)), tamano: T('Llegá a +{0} de tamaño de ataque en una partida', q(v)),
       dano: T('Llegá a +{0} de daño en una partida', q(v)), critico: T('Llegá a {0} de crítico en una partida', q(v)), esquiva: T('Llegá a {0} de esquiva en una partida', q(v)), juntadas: T('Juntá {0} piezas en una partida', v), invocaciones: T('Tené {0} naves invocadas a la vez en una partida', v),
-      bajas: T('Destruí {0} enemigos en una partida', v), nivel: T('Llegá al nivel {0} en una partida', v), items: T('Juntá {0} items en una partida', v), oleada: T('Llegá a la oleada {0}', v), suerte: T('Llegá a {0} de suerte en una partida', v), sinGolpes: T('Superá {0} oleadas sin recibir daño en una partida', v) }[k];
+      bajas: T('Destruí {0} enemigos en una partida', v), nivel: T('Llegá al nivel {0} en una partida', v), items: T('Juntá {0} items en una partida', v), oleada: T('Llegá a la oleada {0}', v), suerte: T('Llegá a {0} de suerte en una partida', v), sinGolpes: T('Superá {0} oleadas sin recibir daño en una partida', v),
+      velocidad: T('Llegá a {0} de velocidad de movimiento en una partida', v), regen: T('Llegá a recuperar {0} HP por minuto en una partida', v), jefes: T('Vencé a {0} capitanes o jefes en una partida', v), nivelTorreta: T('Subí una torreta a nivel {0}', v), naves: T('Ganá la campaña con {0} naves distintas', v) }[k];
     const num = this.ENTEROS.includes(k);
     return [nombre, T('Tu mejor marca: {0}', num ? Math.floor(m) : q(m))];
   }

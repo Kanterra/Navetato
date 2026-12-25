@@ -8,9 +8,10 @@ class Partida {
     this.nivel = 1; this.exp = 0; this.porElegir = 0;
     this.cofres = [];       // rareza mínima de cada item que soltó un jefe
     this.items = []; this.efectos = {};      // efectos: nombre → cuántos items lo dan
-    this.trofeos = 0; this.capsulaUsada = false;
+    this.trofeos = 0; this.vencidos = 0; this.capsulaUsada = false;     // vencidos: capitanes y jefes
+    this.dado = 0; this.tirada = 0;                        // Tahúr: cuánto cambió el daño y en qué oleada se tiró
     this.revivida = false; this.anuncioTienda = false;     // anuncios: revivir una vez por partida, comprar una vez por tienda
-    this.lugares = this.regla === 'seis' ? CFG.lugares6 : CFG.lugares;
+    this.lugares = Partida.lugaresDe(this.clase);
     this.mejoras = {};      // lo que suman la nave, los items y los niveles
     for (const k of Partida.DATOS) this.mejoras[k] = this.clase.da[k] || 0;
     this.torretas = this.lugares.map((_, i) => this.clase.torretas[i] ? { tipo: this.clase.torretas[i], nivel: 1 } : null);
@@ -18,6 +19,8 @@ class Partida {
     this.recalcular();
     this.hp = this.hpMax; this.curando = 0;
   }
+
+  static lugaresDe(c) { return c.regla === 'seis' ? CFG.lugares6 : c.regla === 'duelo' ? CFG.lugares2 : CFG.lugares; }
 
   // ---- Estadísticas ----
   recalcular() {   // total = mejoras + bonus de familia + regla de la nave. Se guarda para no calcularlo en cada cuadro.
@@ -29,6 +32,7 @@ class Partida {
     if (this.regla === 'trebol') t.dano += c.dano * Math.max(0, t.suerte);
     if (this.regla === 'coleccion') t.dano += c.dano * new Set(this.items).size;
     if (this.regla === 'madre') t.invMax++;
+    if (this.regla === 'titan') t.dano += c.dano * this.hpMax;
     this.recalcularPiezas();
   }
   recalcularPiezas() { this.bonusPiezas = this.regla === 'chatarra' ? Math.min(this.clase.tope, Math.floor(this.piezas / this.clase.cadaPiezas) * 0.01) : 0; }
@@ -53,7 +57,9 @@ class Partida {
   get choque() { return Math.round((this.sumaBlindaje('choque') + this.total.choque) * this.poder * (this.regla === 'embiste' ? 1 + this.clase.crece * (this.oleada - 1) : 1)); }
   por(dato) { return this.clase.por && this.clase.por[dato] || 1; }     // desventaja de la nave sobre el total
   get ritmo() { return Math.max(0.2, 1 + this.total.cadencia) * this.por('cadencia'); }
-  get poder() { return Math.max(0.1, 1 + this.total.dano + this.bonusPiezas) * this.por('dano'); }
+  get poder() { return Math.max(0.1, 1 + this.total.dano + this.bonusPiezas) * this.por('dano') * (1 + this.dado); }
+  get radio() { return CFG.nave.radio * (this.clase.grande || 1); }     // zona que recibe daño
+  get cabezas() { return this.tiene('cabeza') + (this.regla === 'hidra' ? Math.floor((this.oleada - 1) / this.clase.crece) : 0); }
   get velocidad() { return CFG.nave.velocidad * Math.min(CFG.nave.velocidadTope, Math.max(0.5, 1 + this.total.velocidad)); }
   get iman() { return CFG.nave.iman * (1 + this.total.iman); }
   get tamano() { return Math.max(0.4, 1 + this.total.tamano); }
@@ -61,7 +67,7 @@ class Partida {
   tiene(efecto) { return (this.efectos[efecto] || 0) + (this.clase.efectos && this.clase.efectos[efecto] || 0); }   // de los items y de la nave
   danoDe(t) {
     const c = CFG.torretas[t.tipo];
-    return Math.max(1, Math.round((c.dano + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * CFG.porNivel[t.nivel - 1] * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1)));
+    return Math.max(1, Math.round((c.dano + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * CFG.porNivel[t.nivel - 1] * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1) * (this.regla === 'duelo' ? this.clase.poder : 1)));
   }
   hpDe(t) { return Math.max(1, Math.round((CFG.torretas[t.tipo].hp + this.total.invHpFijo) * (1 + 0.7 * (t.nivel - 1)) * (1 + this.total.invHp))); }
   maximoDe(t) { return CFG.torretas[t.tipo].maximo + (t.nivel > 2 ? 1 : 0) + this.total.invMax; }
@@ -88,11 +94,16 @@ class Partida {
   aplicar(da) { this.cambiar(() => { for (const k in da) this.mejoras[k] += da[k]; }); }
   pagar(n) { this.piezas -= n; this.recalcularPiezas(); }
 
-  regenerar(s) {   // devuelve true cuando suma un punto de HP
-    if (this.total.regen <= 0 || this.hp >= this.hpMax) return false;
+  regenerar(s) {   // devuelve true cuando se junta un punto de HP. A la Serafín le sirve aunque esté llena
+    if (this.total.regen <= 0 || (this.hp >= this.hpMax && this.regla !== 'serafin')) return false;
     this.curando += this.total.regen * s;
     if (this.curando < 1) return false;
-    this.curando--; this.hp++; return true;
+    this.curando--; return true;
+  }
+  tirarDado() {    // Tahúr: una tirada por oleada. Devuelve la cara, o 0 si no corresponde
+    if (this.regla !== 'tahur' || this.tirada === this.oleada) return 0;
+    const d = this.clase.dado, k = Math.floor(Math.random() * d.length);
+    this.tirada = this.oleada; this.dado = d[k]; return k + 1;
   }
 
   // ---- Rareza ----
@@ -175,7 +186,7 @@ class Partida {
 
   // ---- Tienda ----
   abrirTienda() {
-    this.anuncioTienda = false; this.renovadas = 0; this.gratis = this.regla === 'versatil' ? 1 : 0; this.costoNivel = CFG.renovarNivel.cuesta;
+    this.dado = 0; this.anuncioTienda = false; this.renovadas = 0; this.gratis = this.regla === 'versatil' ? 1 : 0; this.costoNivel = CFG.renovarNivel.cuesta;
     this.sortear();
   }
   get costoRenovar() {   // si compraste las cuatro ofertas, renovar es gratis
@@ -184,15 +195,17 @@ class Partida {
   }
   precio(base) { return Math.max(1, Math.round(base * (1 + CFG.tienda.subaPrecio * (Math.min(this.oleada, 30) - 1)) * (1 - Math.min(0.5, this.total.descuento)))); }
 
+  get suertePrecio() { const r = this.clase.precios; return r ? r[0] + Math.random() * (r[1] - r[0]) : 1; }     // Tahúr: cada precio al azar
+
   ofertaArma() {
     const mias = this.torretas.filter(t => t);
     const tipo = Math.random() < 0.35 ? Phaser.Utils.Array.GetRandom(mias).tipo : Phaser.Utils.Array.GetRandom(Object.keys(CFG.torretas));
     const r = Math.min(this.sortearRareza(), CFG.nivelMax - 1), c = CFG.torretas[tipo];
-    return { arma: true, tipo, nivel: r + 1, rareza: r, nombre: c.nombre, icono: 't_' + tipo, precio: this.precio(c.precio * CFG.precioNivel[r] * (this.clase.precioArmas || 1)) };
+    return { arma: true, tipo, nivel: r + 1, rareza: r, nombre: c.nombre, icono: 't_' + tipo, precio: this.precio(c.precio * CFG.precioNivel[r] * (this.clase.precioArmas || 1) * this.suertePrecio) };
   }
   ofertaItem() {
     const i = this.itemAlAzar(0, this.ofertas.filter(o => o && o.item).map(o => o.item.id));
-    return { item: i, rareza: i.rareza - 1, nombre: i.nombre, icono: 'i_' + i.id, precio: this.precio(i.precio * (this.regla === 'seis' ? this.clase.precioItems : 1)) };
+    return { item: i, rareza: i.rareza - 1, nombre: i.nombre, icono: 'i_' + i.id, precio: this.precio(i.precio * (this.regla === 'seis' ? this.clase.precioItems : 1) * this.suertePrecio) };
   }
   sortear() {   // las ofertas bloqueadas se quedan
     for (let k = 0; k < 4; k++) if (!this.ofertas[k] || !this.ofertas[k].bloqueada) this.ofertas[k] = null;
@@ -278,5 +291,5 @@ class Partida {
   }
 }
 Partida.DATOS = ['hp', 'defensa', 'dano', 'cadencia', 'tamano', 'critico', 'regen', 'robo', 'esquiva', 'suerte', 'iman', 'cosecha', 'exp', 'perfora', 'danoJefe', 'descuento', 'choque', 'invDano', 'invHp', 'invMax', 'danoFijo', 'invDanoFijo', 'invHpFijo', 'invCadencia', 'velocidad'];
-Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'capsulaUsada', 'revivida', 'anuncioTienda', 'sinGolpes',
+Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'vencidos', 'dado', 'tirada', 'capsulaUsada', 'revivida', 'anuncioTienda', 'sinGolpes',
   'mejoras', 'torretas', 'ofertas', 'hp', 'curando', 'renovadas', 'gratis', 'costoNivel'];
