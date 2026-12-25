@@ -42,7 +42,7 @@ class Hangar extends Phaser.Scene {
       izq(240, arr + 76, T('Empieza con: {0}', c.torretas.map(t => T(CFG.torretas[t].nombre)).join(T(' y '))), 21, CFG.color.suave, '700', 440);
       let y = arr + 104;
       for (const r of c.reglas) { const t = texto(this, 240, y, '• ' + T(r), 20, CFG.color.oro, '700').setOrigin(0, 0).setAlign('left').setWordWrapWidth(444); y += t.height + 4; }
-      const datos = Partida.lineas(c.da); let x = 240; y += 6;
+      const datos = Partida.lineasNave(c); let x = 240; y += 6;
       for (const l of datos) { const t = texto(this, x, y, l.t, 19, l.bueno ? CFG.color.bueno : CFG.color.malo, '800').setOrigin(0, 0); if (x + t.width > 684) { x = 240; y += 26; t.setPosition(x, y); } x += t.width + 18; }
       const it = CFG.items.find(k => k.clase === c.id), listo = Progreso.itemAbierto(it), yi = arr + alto - 38;
       if (listo) UI.icono(this, 56, yi, 54, 'i_' + it.id, it.rareza - 1); else UI.candado(this, 56, yi - 4, 1, false, 0.8);

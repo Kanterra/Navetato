@@ -3,8 +3,8 @@
 window.Sonido = {
   ctx: null, buffers: {}, ultimo: {}, pistas: {}, actual: null, quiere: null, bajo: false, mudo: false,
 
-  // Al abrir el juego: fabrica los sonidos y la música del menú. El resto de la música se hace en la pantalla de carga.
-  async preparar() {
+  // Crea la salida de audio y toca el sonido del logo. En un navegador que exige un toque para sonar, el logo pasa en silencio.
+  async presentar() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C || this.ctx) return;
     try {
@@ -13,9 +13,35 @@ window.Sonido = {
       this.gMusica = c.createGain(); this.gEfectos = c.createGain(); this.gDisparos = c.createGain();
       for (const g of [this.gMusica, this.gEfectos, this.gDisparos]) g.connect(salida);
       this.volumen();
-      this.crearEfectos();
-      this.pistas.menu = await this.componer('menu');
+      const audio = this.logo();
+      await Promise.race([c.resume(), new Promise(f => setTimeout(f, 200))]);
+      if (c.state !== 'running') return;
+      const s = c.createBufferSource(); s.buffer = audio; const g = c.createGain(); g.gain.value = 2; s.connect(g).connect(this.gEfectos); s.start();
     } catch (e) { if (!this.gDisparos) this.ctx = null; }
+  },
+  // Sigue a la animación: golpe grave con "IKB" (0,2 s), otro más agudo con "ros" (0,5 s) y un acorde que se abre con "Studios" (0,8 s).
+  logo() {
+    const sr = 22050, PI2 = Math.PI * 2, audio = this.ctx.createBuffer(1, sr * 2.7, sr), d = audio.getChannelData(0);
+    const sumar = (t0, dura, f) => { const i0 = Math.round(t0 * sr), n = Math.min(d.length - i0, Math.round(dura * sr)); for (let i = 0; i < n; i++) d[i0 + i] += f(i / sr, i / n); };
+    let lp = 0;
+    const golpe = (t0, grave, vol) => {
+      let fase = 0;
+      sumar(t0, 0.6, (t, x) => { fase += PI2 * (grave + grave * 2.2 * Math.exp(-t * 34)) / sr; return Math.sin(fase) * vol * Math.exp(-t * 8) * (1 - x); });
+      for (const [k, a] of [[1, 0.5], [2.76, 0.3], [5.4, 0.16]]) sumar(t0, 0.5, t => Math.sin(PI2 * grave * 6 * k * t) * a * vol * 0.4 * Math.exp(-t * (11 + k * 4)));      // timbre metálico
+      sumar(t0, 0.06, (t, x) => (Math.random() * 2 - 1) * vol * 0.35 * (1 - x) ** 2);
+    };
+    sumar(0, 0.22, (t, x) => { lp += (Math.random() * 2 - 1 - lp) * (0.04 + x * 0.3); return lp * x * x * 0.7; });       // aire antes del primer golpe
+    golpe(0.2, 62, 0.62); golpe(0.52, 93, 0.42);
+    [146.8, 220, 293.7, 370, 440, 587.3].forEach((f, i) => sumar(0.8 + i * 0.055, 1.8, (t, x) => { const v = Math.sin(PI2 * f * t) + 0.4 * Math.sin(PI2 * f * 2.003 * t) + 0.18 * Math.sin(PI2 * f * 3 * t); return v * 0.15 * Math.min(1, t * 40) * Math.exp(-t * 1.9) * (1 - x); }));
+    [1174.7, 1480, 1760, 2349.3].forEach((f, i) => sumar(0.95 + i * 0.13, 0.9, (t, x) => Math.sin(PI2 * f * t) * 0.05 * Math.exp(-t * 6) * (1 - x)));      // chispas mientras pasa el brillo
+    let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] *= 0.75 / m;
+    return audio;
+  },
+
+  // Al abrir el juego: fabrica los sonidos y la música del menú. El resto de la música se hace en la pantalla de carga.
+  async preparar() {
+    if (!this.ctx) return;
+    try { this.crearEfectos(); this.pistas.menu = await this.componer('menu'); } catch (e) { /* sigue sin sonido */ }
   },
   async musicas(avisar) {   // avisar(0 a 1) = cuánto va
     const l = ['pelea', 'tienda', 'jefe', 'pelea2'];

@@ -683,7 +683,7 @@ class Juego extends Phaser.Scene {
     if (d) {
       this.golpeado = true;
       if (p.regla === 'cronos') { this.lento = p.clase.lento; this.onda(n.x, n.y, 420, 0xffe6a0, 0.6); }
-      this.temblar(0.009, 140); this.golpeRojo.alpha = 0.75; this.chispas(n.x, n.y, 10, 0xff6a80); this.calor = 0;
+      this.temblar(0.009, 140); this.golpeRojo.alpha = 0.75; this.chispas(n.x, n.y, 10, 0xff6a80); this.calor *= 0.5;
       if (p.regla === 'caparazon') this.explotar(n.x, n.y, 150 * p.tamano, (p.clase.onda + p.clase.ondaDefensa * p.defensa) * p.poder, false);
       if (p.tiene('pulso')) this.explotar(n.x, n.y, 140 * p.tamano, this.danoEfecto('pulso') * p.tiene('pulso'), false);
     }

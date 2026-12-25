@@ -49,9 +49,9 @@ window.Idiomas = {
     // Naves
     'Explorador': 'Explorer', 'Tortuga': 'Tortoise', 'Centella': 'Spark', 'Cañonera': 'Gunship', 'Fantasma': 'Phantom', 'Chatarrera': 'Scrapper', 'Cazadora': 'Huntress', 'Arsenal': 'Arsenal', 'Nodriza': 'Mothership',
     '+7% de daño y +5% de velocidad de ataque por cada familia distinta que lleves': '+7% damage and +5% attack speed for each different family you carry', 'La primera renovación de cada tienda es gratis': 'The first reroll in each shop is free', 'Cada punto de defensa da +1,5% de daño': 'Each point of defense gives +1.5% damage', 'Al recibir un golpe suelta una onda que daña alrededor': 'When hit, releases a wave that damages nearby enemies', 'No puede esquivar': 'Cannot dodge',
-    'Mientras no la golpean gana +2,5% de velocidad de ataque por segundo, hasta +70%': 'Gains +2.5% attack speed per second while unhit, up to +70%', 'Un golpe la enfría por completo': 'A hit resets it completely', 'Los enemigos destruidos explotan y dañan a los de al lado': 'Destroyed enemies explode and damage those nearby', 'Explosiones 20% más grandes': '20% larger explosions',
+    'Mientras no la golpean gana +2,5% de velocidad de ataque por segundo, hasta +70%': 'Gains +2.5% attack speed per second while unhit, up to +70%', 'Cada golpe le quita la mitad de lo ganado': 'Each hit removes half of the bonus', 'Los enemigos destruidos explotan y dañan a los de al lado': 'Destroyed enemies explode and damage those nearby', 'Explosiones 20% más grandes': '20% larger explosions',
     'Al esquivar un golpe hace daño doble por 2,5 segundos': 'Dodging a hit doubles its damage for 2.5 seconds', 'Puede llegar a 75% de esquiva (las demás, 60%)': 'Can reach 75% dodge (others, 60%)', 'Los aumentos de HP le rinden la mitad': 'HP increases are halved', '+1% de daño por cada 8 piezas que tengas guardadas, hasta +100%': '+1% damage for every 8 parts you hold, up to +100%', 'Cada 12 piezas recogidas lanza un misil': 'Fires a missile every 12 parts collected', 'Reciclar devuelve todo el precio': 'Recycling refunds the full price',
-    'Cada capitán o jefe vencido da +12% de daño para siempre': 'Each captain or boss defeated gives +12% damage for the whole run', 'Capitanes y jefes sueltan dos cajas': 'Captains and bosses drop two crates', 'Sus críticos ignoran la defensa': 'Its crits ignore defense', 'Lleva 6 torretas en vez de 4': 'Carries 6 turrets instead of 4', 'Los items le cuestan 25% más': 'Items cost 25% more',
+    'Cada capitán o jefe vencido da +10% de daño para siempre': 'Each captain or boss defeated gives +10% damage for the whole run', 'Capitanes y jefes sueltan dos cajas': 'Captains and bosses drop two crates', 'Sus críticos ignoran la defensa': 'Its crits ignore defense', 'Lleva 6 torretas en vez de 4': 'Carries 6 turrets instead of 4', 'Los items le cuestan 25% más': 'Items cost 25% more',
     'Las torretas que no invocan hacen 40% menos de daño': 'Turrets that do not summon deal 40% less damage',
     // Naves e items nuevos
     'Mercader': 'Merchant',
@@ -86,8 +86,9 @@ window.Idiomas = {
     'Cada disparo tiene 25% de salir doble': 'Each shot has a 25% chance to fire twice',
     'Las balas enemigas van 20% más lentas': 'Enemy bullets are 20% slower',
     'Al recibir un golpe frena el tiempo por 2 segundos': 'When hit, slows time for 2 seconds',
-    'Cada 3 oleadas arma un item gratis': 'Builds a free item every 3 waves',
-    'Cada item distinto da +1,5% de daño': 'Each different item gives +1.5% damage',
+    'Cada 2 oleadas arma un item gratis': 'Builds a free item every 2 waves',
+    'Cada item distinto da +2% de daño': 'Each different item gives +2% damage',
+    'Todo su daño: {0}': 'All its damage: {0}', 'Toda su vel. de ataque: {0}': 'All its attack speed: {0}', 'Todo su HP: {0}': 'All its HP: {0}',
     'Las torretas le cuestan 25% más': 'Turrets cost 25% more',
     'Frena el primer golpe de cada oleada': 'Blocks the first hit of each wave',
     'Nunca puede tener más de 6 de HP': 'Can never have more than 6 HP',

@@ -46,12 +46,14 @@ class Partida {
   get hpMax() {
     let extra = this.total.hp;
     if (this.regla === 'espectral') extra = this.clase.da.hp + (extra - this.clase.da.hp) * (extra > this.clase.da.hp ? 0.5 : 1);
-    const hp = Math.max(1, Math.round(CFG.nave.hp + extra + this.sumaBlindaje('hp')));
+    const hp = Math.max(1, Math.round((CFG.nave.hp + extra + this.sumaBlindaje('hp')) * this.por('hp')));
     return this.regla === 'cristal' ? Math.min(this.clase.tope, hp) : hp;
   }
   get defensa() { return Math.round(CFG.nave.defensa + this.total.defensa + this.sumaBlindaje('defensa')); }
   get choque() { return Math.round((this.sumaBlindaje('choque') + this.total.choque) * this.poder * (this.regla === 'embiste' ? 1 + this.clase.crece * (this.oleada - 1) : 1)); }
-  get poder() { return Math.max(0.1, 1 + this.total.dano + this.bonusPiezas); }
+  por(dato) { return this.clase.por && this.clase.por[dato] || 1; }     // desventaja de la nave sobre el total
+  get ritmo() { return Math.max(0.2, 1 + this.total.cadencia) * this.por('cadencia'); }
+  get poder() { return Math.max(0.1, 1 + this.total.dano + this.bonusPiezas) * this.por('dano'); }
   get velocidad() { return CFG.nave.velocidad * Math.min(CFG.nave.velocidadTope, Math.max(0.5, 1 + this.total.velocidad)); }
   get iman() { return CFG.nave.iman * (1 + this.total.iman); }
   get tamano() { return Math.max(0.4, 1 + this.total.tamano); }
@@ -63,7 +65,7 @@ class Partida {
   }
   hpDe(t) { return Math.max(1, Math.round((CFG.torretas[t.tipo].hp + this.total.invHpFijo) * (1 + 0.7 * (t.nivel - 1)) * (1 + this.total.invHp))); }
   maximoDe(t) { return CFG.torretas[t.tipo].maximo + (t.nivel > 2 ? 1 : 0) + this.total.invMax; }
-  cadaDe(t) { return CFG.torretas[t.tipo].cada / Math.max(0.2, 1 + this.total.cadencia); }
+  cadaDe(t) { return CFG.torretas[t.tipo].cada / this.ritmo; }
   recargaEscudo(t) { return CFG.torretas.escudo.escudo / (1 + 0.45 * (t.nivel - 1)); }
   // Velocidad de ataque de las naves invocadas: la suya entera y la mitad de la general
   get ritmoInvocadas() { return Math.max(0.3, 1 + this.total.invCadencia + this.total.cadencia * 0.5); }
@@ -144,6 +146,10 @@ class Partida {
       invDano: v => T('{0} daño de invocadas', q(v)), invHp: v => T('{0} HP de invocadas', q(v)), invMax: v => T('{0} invocada por torreta', n(v)) };
     return Object.keys(da).map(k => ({ t: f[k](da[k]), bueno: da[k] > 0 }));
   }
+  static lineasNave(c) {   // con qué empieza y qué pierde siempre
+    const q = v => '−' + Math.round((1 - v) * 100) + '%', f = { dano: 'Todo su daño: {0}', cadencia: 'Toda su vel. de ataque: {0}', hp: 'Todo su HP: {0}' };
+    return [...Partida.lineas(c.da), ...Object.keys(c.por || {}).map(k => ({ t: T(f[k], q(c.por[k])), bueno: false }))];
+  }
   static lineasItem(i) { return [...(i.texto ? [{ t: T(i.texto), bueno: i.efecto !== 'maldito', largo: true }] : []), ...Partida.lineas(i.da)]; }
   lineasTorreta(t) {
     const c = CFG.torretas[t.tipo], n = CFG.porNivel[t.nivel - 1], l = [], coma = Idiomas.coma;
@@ -160,7 +166,7 @@ class Partida {
   estadisticas() {
     const t = this.total, q = v => Math.round(v * 100) + '%', sig = Math.sign, n = v => Math.round(v * 100), mas = (fijo, por) => fijo ? `${fijo > 0 ? '+' : '−'}${Math.abs(fijo)}${T(' y ')}${por}` : por;
     const l = [['HP máximo', this.hpMax, sig(this.hpMax - CFG.nave.hp)], ['Regeneración', Math.round(t.regen * 60), sig(t.regen)], ['Robo de vida', q(t.robo), sig(t.robo)],
-      ['Daño', mas(t.danoFijo, q(this.poder - 1)), sig(t.danoFijo * 10 + n(this.poder - 1))], ['Vel. ataque', q(t.cadencia), sig(t.cadencia)], ['Crítico', q(t.critico), sig(t.critico)], ['Tamaño', q(t.tamano), sig(t.tamano)],
+      ['Daño', mas(t.danoFijo, q(this.poder - 1)), sig(t.danoFijo * 10 + n(this.poder - 1))], ['Vel. ataque', q(this.ritmo - 1), sig(n(this.ritmo - 1))], ['Crítico', q(t.critico), sig(t.critico)], ['Tamaño', q(t.tamano), sig(t.tamano)],
       ['Defensa', this.defensa, sig(this.defensa)], ['Esquiva', q(this.esquiva), sig(this.esquiva)], ['Movimiento', n(this.velocidad / CFG.nave.velocidad), sig(t.velocidad)], ['Suerte', t.suerte, sig(t.suerte)],
       ['Recolección', t.cosecha, sig(t.cosecha)], ['Imán', Math.round(this.iman), sig(t.iman)]];
     if (this.tieneInvocadoras) l.splice(10, 3, ['Suerte', t.suerte, sig(t.suerte)], ['Daño invoc.', mas(t.invDanoFijo, q(t.invDano)), sig(t.invDanoFijo + t.invDano)], ['HP invoc.', mas(t.invHpFijo, q(t.invHp)), sig(t.invHpFijo + t.invHp)], ['Vel. invoc.', q(this.ritmoInvocadas - 1), sig(n(this.ritmoInvocadas - 1))]);

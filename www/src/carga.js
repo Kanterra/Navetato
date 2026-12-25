@@ -2,7 +2,7 @@
 // La carga hace por adelantado lo pesado, para que la pelea no se trabe: la música, una pelea de prueba que no se ve y el anuncio.
 // No dura un tiempo fijo: termina cuando el juego corre parejo. Solo hace falta una vez por cada vez que se abre el juego.
 window.Carga = {
-  presentacion: 2300,    // ms que se ve el nombre del estudio
+  presentacion: 2700,    // ms que dura la animación del nombre del estudio, con su sonido
   minimo: 900,           // ms de la pantalla de carga, para que no sea un parpadeo
   maximoCalma: 3000,     // ms esperando que el juego corra parejo
   maximoAnuncio: 3000,   // ms esperando el anuncio (se empezó a pedir al abrir el juego). Si no llega, se sigue sin él
@@ -15,7 +15,9 @@ window.Carga = {
   async abrir(j) {
     const t0 = performance.now();
     Aplicacion.preparar(); this.anuncio = Anuncios.preparar();
-    await this.pausa(60);
+    await Sonido.presentar();                                     // el sonido y la animación arrancan juntos
+    document.getElementById('estudio').className = 'va';
+    await this.cuadro(); await this.pausa(60);
     await Arte.cargar(j);
     await Sonido.preparar();
     await this.pausa(this.presentacion - (performance.now() - t0));
@@ -46,9 +48,13 @@ window.Carga = {
 
   pantalla(clase) {
     const d = document.createElement('div'); d.id = 'carga';
-    d.innerHTML = `<canvas></canvas><b>${T('Cargando…')}</b><div id="barra"><div id="avance"></div></div>`;
-    const m = juego.textures.getFrame('grande', 'naveG_' + clase), l = d.querySelector('canvas'); l.width = m.cutWidth; l.height = m.cutHeight;
-    l.getContext('2d').drawImage(m.source.image, m.cutX, m.cutY, m.cutWidth, m.cutHeight, 0, 0, m.cutWidth, m.cutHeight);
+    // Fondo: el espacio del juego que baja, un planeta, estrellas fugaces y la nave en vuelo
+    const zona = ['azul', 'violeta', 'verde', 'fuego', 'vacio'][Math.floor(Math.random() * 5)], color = '#' + CFG.clases.find(k => k.id === clase).color.toString(16).padStart(6, '0');
+    const estrellas = Array.from({ length: 12 }, (_, i) => `<hr style="left:${(i * 37 + 11) % 100}%;opacity:${0.25 + (i % 4) * 0.17};animation-duration:${0.75 + (i * 7 % 9) * 0.13}s;animation-delay:-${(i * 0.31).toFixed(2)}s">`).join('');
+    d.innerHTML = `<div class="cielo"></div><canvas class="planeta"></canvas>${estrellas}<div class="velo"></div><div class="nave" style="--fuego:${color}"><i style="left:36%"></i><i style="left:55%"></i><canvas></canvas></div><b>${T('Cargando…')}</b><div id="barra"><div id="avance"></div></div>`;
+    for (let i = 0; i < 2; i++) d.querySelector('.cielo').append(juego.textures.get('fondo_' + zona).getSourceImage().cloneNode());
+    const copiar = (n, l) => { const m = juego.textures.getFrame('grande', n); l.width = m.cutWidth; l.height = m.cutHeight; l.getContext('2d').drawImage(m.source.image, m.cutX, m.cutY, m.cutWidth, m.cutHeight, 0, 0, m.cutWidth, m.cutHeight); };
+    copiar('naveG_' + clase, d.querySelector('.nave canvas')); copiar('p_' + zona, d.querySelector('.planeta'));
     document.body.appendChild(d);
     let v = 0; const b = d.querySelector('#avance');
     return { poner: x => { v = Math.max(v, x); b.style.transform = `scaleX(${v})`; }, quitar: () => { d.style.opacity = 0; setTimeout(() => d.remove(), 350); } };
