@@ -4,7 +4,7 @@ class Menu extends Phaser.Scene {
   create() {
     Pantalla.medir();
     const [W, H] = Pantalla.poner(this);
-    Sonido.musica('menu'); Sonido.atenuar(false); Anuncios.reponer();
+    Sonido.musica('menu'); Sonido.atenuar(false);
     UI.fondo(this, 'azul', 0.12, [0.78, 0.3, 1.9]);
     this.estrellas = [];
     for (let i = 0; i < 26; i++) { const p = Math.random(); this.estrellas.push(Arte.imagen(this, Math.random() * W, Math.random() * H, 'chispa', 0.3 + p * 0.7).setRotation(Math.PI / 2).setAlpha(0.15 + p * 0.35).setTint(0xbfe4ff).setData('v', 300 + p * 900)); }

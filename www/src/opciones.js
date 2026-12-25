@@ -19,6 +19,7 @@ class Opciones extends Phaser.Scene {
     texto(this, 70, y0 + 706, 'Idioma', 29, '#ffffff', '800').setOrigin(0, 0.5);
     elegir(y0 + 766, Idiomas.LISTA, Progreso.idioma, v => this.idioma(v));
     UI.boton(this, W / 2, y0 + 876, 440, 82, 'Listo', () => { Progreso.guardar(); this.scene.stop(); }, { principal: true, tam: 30 });
+    if (Anuncios.enPrueba && Trabas.activo) texto(this, W / 2, H / 2 + 516, 'FPS ' + Math.round(this.game.loop.actualFps) + '  ·  ' + Progreso.calidad + '  ·  ' + Trabas.texto(), 16, CFG.color.suave).setWordWrapWidth(690);
   }
 
   idioma(v) {   // también cambia lo que quedó detrás: el menú o la pausa

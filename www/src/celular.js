@@ -8,18 +8,18 @@ window.Anuncios = {
 
   get plugin() { const c = window.Capacitor; return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins ? c.Plugins.AdMob : null; },
 
-  async preparar() {       // al abrir la aplicación: permiso de privacidad y primer anuncio
+  async preparar() {       // al abrir la aplicación: arranca el sistema de anuncios y pide el permiso de privacidad
     const a = this.plugin; if (!a) return;
     try {
       await a.initialize({ initializeForTesting: this.enPrueba });
       try { const i = await a.requestConsentInfo(); if (i.isConsentFormAvailable && i.status === 'REQUIRED') await a.showConsentForm(); } catch (e) { /* sin formulario de privacidad */ }
-      await this.cargar();
     } catch (e) { /* sin conexión: se vuelve a intentar al pedir un anuncio */ }
   },
-  // Pide el próximo anuncio. Se llama en el menú y en la tienda, nunca en plena pelea, porque cargarlo puede trabar el juego.
+  // Pide el próximo anuncio. Se llama en la tienda y al perder, nunca en plena pelea, porque cargarlo puede trabar el juego.
   reponer() { if (this.plugin && !this.listo && !this.cargando && !this.abierto) this.cargar(); },
   cargar() {               // deja un anuncio listo para que no haya que esperarlo
     if (this.listo) return Promise.resolve(true);
+    Trabas.anotar('anuncio');
     if (!this.cargando) this.cargando = this.plugin.prepareRewardVideoAd({ adId: this.id, isTesting: this.enPrueba }).then(() => this.listo = true, () => false).finally(() => { this.cargando = null; });
     return this.cargando;
   },
@@ -65,6 +65,24 @@ window.Anuncios = {
       pintar(); document.body.appendChild(d);
     });
   }
+};
+
+// Mientras el juego está en prueba, anota los tirones de la pelea y qué pasó justo antes. Se ven abajo en Opciones.
+window.Trabas = {
+  lista: [], minimo: 150, ultimo: '', cuando: 0, inicio: 0, activo: false,
+  anotar(que) { this.ultimo = que; this.cuando = performance.now(); },
+  empezar() {
+    this.inicio = performance.now();
+    if (this.activo || !Anuncios.enPrueba) return;
+    this.activo = true; let antes = 0;
+    const ver = t => {
+      const e = juego.scene.isActive('Juego') && juego.scene.getScene('Juego'), vale = e && e.estado === 'pelea' && !e.pausado && !document.hidden && !Anuncios.abierto;
+      if (vale && antes && t - antes > this.minimo && this.lista.length < 40) this.lista.push({ s: (t - this.inicio) / 1000, ms: Math.round(t - antes), que: t - this.cuando < 1500 ? this.ultimo : '' });
+      antes = vale ? t : 0; requestAnimationFrame(ver);
+    };
+    requestAnimationFrame(ver);
+  },
+  texto() { return [...this.lista].sort((a, b) => b.ms - a.ms).slice(0, 4).map(l => `${l.s.toFixed(0)}s: ${l.ms}ms${l.que ? ' ' + l.que : ''}`).join('  ·  ') || '0'; }
 };
 
 window.Aplicacion = {

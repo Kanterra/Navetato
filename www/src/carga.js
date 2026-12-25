@@ -5,7 +5,8 @@ window.Carga = {
   presentacion: 2700,    // ms que dura la animación del nombre del estudio, con su sonido
   minimo: 900,           // ms de la pantalla de carga, para que no sea un parpadeo
   maximoCalma: 3000,     // ms esperando que el juego corra parejo
-  maximoAnuncio: 3000,   // ms esperando el anuncio (se empezó a pedir al abrir el juego). Si no llega, se sigue sin él
+  maximoAnuncio: 3000,   // ms esperando que arranque el sistema de anuncios (el anuncio en sí se pide recién en la tienda)
+  lento: 24,             // si en la pelea de prueba un cuadro típico tarda más que esto (ms), se juega con gráficos más fluidos
   listo: false, activa: false,
 
   pausa: ms => new Promise(f => setTimeout(f, Math.max(0, ms || 0))),
@@ -36,14 +37,14 @@ window.Carga = {
     for (const e of s.getScenes(true)) s.stop(e);
     c.poner(0.08);
     await Sonido.musicas(p => c.poner(0.08 + 0.27 * p));
-    try { await this.ensayar(p => c.poner(0.35 + 0.5 * p)); } catch (e) { console.warn(e); } finally { Progreso.ensayo = false; Sonido.mudo = false; }
+    try { await this.ensayar(p => c.poner(0.35 + 0.5 * p)); } catch (e) { console.warn(e); } finally { Progreso.ensayo = false; Sonido.mudo = false; if (this.bajar) { this.bajar = false; Progreso.guardar(); } }
     c.poner(0.88);
     await Promise.race([this.anuncio, this.pausa(this.maximoAnuncio)]);
     await this.pausa(this.minimo - (performance.now() - t0));
     c.poner(1); await this.pausa(150);
     this.listo = true; this.activa = false;
     s.start('Juego', datos); await this.cuadro(); await this.cuadro();
-    c.quitar();
+    c.quitar(); Trabas.empezar();
   },
 
   pantalla(clase) {
@@ -69,17 +70,21 @@ window.Carga = {
     await this.cuadro(); await this.cuadro();
     const s = j.scene.getScene('Juego'), tipos = Object.keys(CFG.enemigos), zonas = ['violeta', 'verde', 'fuego', 'vacio', 'azul'];
     s.p.torretas = ['misil', 'electrica', 'escuadron', 'lanzadera'].map(tipo => ({ tipo, nivel: 1 })); s.vestirNave();
-    let antes = await this.cuadro(), bien = 0, limite = Infinity;
+    const tiempos = []; let antes = await this.cuadro(), bien = 0, limite = Infinity;
     for (let k = 0; k < 40 || (bien < 15 && performance.now() < limite); k++) {
       s.invulnerable = 9; s.p.hp = s.p.hpMax; s.p.exp = 0;
       if (k < tipos.length) s.crearEnemigo(tipos[k], 60 + k * 50, 200 + k * 20);
       if (k < 40 && k % 8 === 0) s.cielo.setTexture('fondo_' + zonas[k / 8]);
       if (k % 6 === 0) { s.explosion(200 + k % 40 * 8, 400, 70); s.balaEnemiga(300, 200, 1, 200, 1, k % 4 === 0); s.numero(300, 300, 12, 0xffffff); }
       if (k > 14 && s.enemigos.length) s.danar(s.enemigos[0], 999, {});
-      const t = await this.cuadro(); bien = t - antes < 34 ? bien + 1 : 0; antes = t;
+      const t = await this.cuadro(); bien = t - antes < 34 ? bien + 1 : 0; if (k > 14) tiempos.push(t - antes); antes = t;
+      if (k % 13 === 5) s.cartel(T('¡Nivel {0}!', k), '#8df07a');
       if (k === 39) limite = performance.now() + this.maximoCalma;
       if (k % 5 === 0) avisar(Math.min(1, k / 55));
     }
+    // La calidad se decide acá, con la pantalla tapada, y no en plena pelea.
+    tiempos.sort((a, b) => a - b);
+    if (Progreso.calidad === 'alta' && tiempos[tiempos.length >> 1] > this.lento) { Progreso.calidad = 'fluida'; Pantalla.medir(); this.bajar = true; }
     j.scene.start('Tienda', { juego: s });
     await this.cuadro(); await this.cuadro();
     j.scene.stop('Tienda'); j.scene.stop('Juego'); await this.cuadro();

@@ -758,6 +758,7 @@ class Juego extends Phaser.Scene {
     this.time.delayedCall(900, () => this.ofrecerRevivir());
   }
   ofrecerRevivir(aviso) {
+    Anuncios.reponer();
     if (this.panel && this.panel.active) this.panel.destroy();
     this.panel = this.ventana('Nave destruida', (aviso ? T(aviso) + '\n' : '') + T('Oleada {0}. Mirá un anuncio y seguí desde acá,\ncon todo el HP. Una vez por partida.', this.p.oleada), [
       ['Revivir', async () => { const r = await Anuncios.ver(); if (r === 'cortado') this.ofrecerRevivir('Cerraste el anuncio antes de tiempo.'); else this.revivir(); }, true],

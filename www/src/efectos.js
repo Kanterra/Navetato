@@ -101,6 +101,7 @@ window.Efectos = {
   },
 
   cartel(t, color, chico) {
+    Trabas.anotar('cartel');
     this.tweens.killTweensOf([this.tCartel, this.tCartel2]);
     this.tCartel.setText(T(t)).setColor(color || '#ffffff').setAlpha(1).setScale(1.5);
     this.tCartel2.setText(T(chico || '')).setAlpha(chico ? 1 : 0);
@@ -108,10 +109,10 @@ window.Efectos = {
     this.tweens.add({ targets: [this.tCartel, this.tCartel2], alpha: 0, delay: 1500, duration: 350 });
   },
 
-  // Si el celular no da abasto, baja la calidad solo.
+  // Si el celular no da abasto, baja los efectos solo. La nitidez no se toca acá: cambiar el tamaño de la pantalla en plena pelea la traba.
   vigilarFluidez(ms) {
     if (Progreso.calidad !== 'alta' || this.revisado) return;
     this.lentos = ms > 24 ? (this.lentos || 0) + 1 : Math.max(0, (this.lentos || 0) - 0.5);
-    if (this.lentos > 150) { this.revisado = true; Progreso.calidad = 'fluida'; Progreso.guardar(); Pantalla.medir(); Pantalla.poner(this); }
+    if (this.lentos > 150) { this.revisado = true; Progreso.calidad = 'fluida'; Progreso.guardar(); Trabas.anotar('calidad'); }
   }
 };
