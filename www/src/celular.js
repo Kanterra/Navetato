@@ -12,9 +12,10 @@ window.Anuncios = {
     const a = this.plugin; if (!a) return;
     try {
       await a.initialize({ initializeForTesting: this.enPrueba });
-      try { const i = await a.requestConsentInfo(); if (i.isConsentFormAvailable && i.status === 'REQUIRED') await a.showConsentForm(); } catch (e) { /* sin formulario de privacidad */ }
+      try { const i = await a.requestConsentInfo(); this.puedeElegir = i.privacyOptionsRequirementStatus === 'REQUIRED'; if (i.isConsentFormAvailable && i.status === 'REQUIRED') await a.showConsentForm(); } catch (e) { /* sin formulario de privacidad */ }
     } catch (e) { /* sin conexión: se vuelve a intentar al pedir un anuncio */ }
   },
+  async elegirPermiso() { try { await this.plugin.showPrivacyOptionsForm(); } catch (e) { /* no hay formulario para esta región */ } },
   // Pide el próximo anuncio. Se llama en la tienda y al perder, nunca en plena pelea, porque cargarlo puede trabar el juego.
   reponer() { if (this.plugin && !this.listo && !this.cargando && !this.abierto) this.cargar(); },
   cargar() {               // deja un anuncio listo para que no haya que esperarlo
@@ -94,6 +95,7 @@ window.Aplicacion = {
   },
   // Botón "atrás": cierra lo que está abierto, pausa la pelea o vuelve al menú. Desde el menú, sale.
   atras() {
+    if (Privacidad.abierta) { Privacidad.cerrar(); return; }
     if (Anuncios.abierto || Carga.activa) return;
     const s = juego.scene, activa = n => s.isActive(n), e = n => s.getScene(n);
     if (activa('Opciones')) { Progreso.guardar(); s.stop('Opciones'); }

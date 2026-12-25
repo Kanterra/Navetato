@@ -117,6 +117,7 @@ window.Idiomas = {
     'Superá {0} oleadas sin recibir daño en una partida': 'Clear {0} waves without taking damage in one run',
     'Cargando…': 'Loading…',
     // Naves, torretas y pantallas de la versión de 32 naves
+    'Privacidad': 'Privacy', 'Política de privacidad': 'Privacy policy', 'Cambiar permiso de anuncios': 'Change ad consent',
     'Dificultad': 'Difficulty',
     'Modo': 'Mode',
     'Partida guardada': 'Saved run',

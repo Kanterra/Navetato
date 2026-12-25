@@ -18,7 +18,8 @@ class Opciones extends Phaser.Scene {
     texto(this, W / 2, y0 + 724, 'Si el juego se traba, elegí "Más fluida". La nitidez cambia al volver al menú.', 25, '#c9d6f4').setWordWrapWidth(630).setLineSpacing(-3);
     texto(this, 40, y0 + 786, 'Idioma', 33, '#ffffff', '800').setOrigin(0, 0.5);
     elegir(y0 + 856, Idiomas.LISTA, Progreso.idioma, v => this.idioma(v));
-    UI.boton(this, W / 2, y0 + 990, 638, 104, 'Listo', () => { Progreso.guardar(); this.scene.stop(); }, { principal: true, tam: 42 });
+    UI.boton(this, 198, y0 + 990, 314, 104, 'Privacidad', () => Privacidad.abrir(), { tam: 33 });
+    UI.boton(this, 522, y0 + 990, 314, 104, 'Listo', () => { Progreso.guardar(); this.scene.stop(); }, { principal: true, tam: 42 });
     if (Anuncios.enPrueba && Trabas.activo) texto(this, W / 2, y0 + 1084, 'FPS ' + Math.round(this.game.loop.actualFps) + '  ·  ' + Progreso.calidad + '  ·  ' + Trabas.texto(), 22, CFG.color.suave).setWordWrapWidth(700).setLineSpacing(-4);
   }
 
