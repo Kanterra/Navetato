@@ -59,7 +59,7 @@ window.Progreso = {
     return nuevas;
   },
 
-  // Al vencer al jefe de la oleada 20. Devuelve los textos de lo que se abrió.
+  // Al vencer al jefe de la oleada 20. Devuelve lo que se abrió: textos y naves.
   ganar(p) {
     const t = [], d = p.dificultad + 1, item = CFG.items.find(i => i.clase === p.clase.id);
     if (item && !this.victorias[p.clase.id]) t.push(T('Item nuevo en la tienda: {0}', item.nombre));
@@ -68,7 +68,7 @@ window.Progreso = {
       this.superada = d;
       if (CFG.dificultades[d]) t.push(T('Dificultad nueva: {0}', CFG.dificultades[d].nombre));
     }
-    for (const c of this.revisar(p)) t.push(T('Nave nueva: {0}', c.nombre));
+    t.push(...this.revisar(p));
     this.guardar();
     return t;
   },

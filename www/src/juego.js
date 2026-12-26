@@ -219,7 +219,7 @@ class Juego extends Phaser.Scene {
 
   // Naves que se abren por lo logrado en la partida.
   revisarLogros() {
-    for (const c of Progreso.revisar(this.p)) { this.novedades.push(T('Nave nueva: {0}', c.nombre)); this.cartel('¡Nave nueva!', '#ffd84a', c.nombre); Sonido.tocar('caja'); }
+    for (const c of Progreso.revisar(this.p)) { this.novedades.push(c); this.cartel('¡Nave nueva!', '#ffd84a', c.nombre); Sonido.tocar('caja'); }
   }
 
   refrescar() {   // se llama solo cuando algo cambia
@@ -849,6 +849,26 @@ class Juego extends Phaser.Scene {
     this.panel = this.ventana('Pausa', 'La partida se guarda sola.\nSi salís, volvés al comienzo de esta oleada.', [['Continuar', () => this.pausar()], ['Opciones', () => this.scene.launch('Opciones')], ['Guardar y salir', () => this.scene.start('Menu')], ['Reiniciar', () => this.scene.restart(this.eleccion)]], UI.altoEstadisticas(this.p, 2) + 14, y => UI.estadisticas(this, 40, y, 640, this.p, 2));
   }
 
+  // Lo que se abrió en la partida (textos y naves). Con muchas naves las muestra en dibujos, para que siempre entren los botones.
+  premios(nov, cabe) {
+    const naves = nov.filter(n => n.id), juntas = naves.length > 3 || nov.length * 40 + 20 > cabe;
+    const t = nov.filter(n => !n.id || !juntas).map(n => n.id ? T('Nave nueva: {0}', n.nombre) : n);
+    if (juntas && naves.length) t.push(T('Naves nuevas: {0}', naves.length));
+    const libre = cabe - t.length * 40 - 20;
+    let lado = 88, col = 7;
+    const medir = () => { col = Math.floor(640 / lado); return Math.ceil(naves.length / col) * lado; };
+    while (medir() > libre && lado > 48) lado -= 2;
+    const grilla = juntas ? naves.slice(0, col * Math.max(1, Math.floor(libre / lado))) : [], filas = Math.ceil(grilla.length / col);
+    return { alto: nov.length ? t.length * 40 + 20 + filas * lado : 0, dibujar: y => {
+      const s = t.map((q, i) => UI.ajustado(this, Pantalla.W / 2, y + 22 + i * 40, '★ ' + q, 28, 630, CFG.color.oro, '800'));
+      grilla.forEach((c, i) => {
+        const f = Math.floor(i / col), n = Math.min(col, grilla.length - f * col), x = Pantalla.W / 2 + (i % col - (n - 1) / 2) * lado, yn = y + 8 + t.length * 40 + (f + 0.5) * lado;
+        s.push(Arte.imagen(this, x, yn, 'brillo', lado / 80).setTint(c.color).setAlpha(0.3).setBlendMode(1), ...Arte.nave(this, x, yn, c.id, c.torretas, lado / 84));
+      });
+      return s;
+    } };
+  }
+
   seguirInfinito() {   // desde la victoria: la misma partida, sin final
     this.panel.destroy(); this.p.infinito = true; this.eleccion = { ...this.eleccion, infinito: true }; this.novedades = [];
     this.abrirTienda();
@@ -902,11 +922,10 @@ class Juego extends Phaser.Scene {
     if (gano) this.novedades.push(...Progreso.ganar(p)); else if (Progreso.anotarInfinito(p)) this.novedades.push(T('¡Récord en infinito: oleada {0}!', p.oleada));
     Progreso.guardar();
     const nov = this.novedades, detalle = `${T(p.clase.nombre)} · ${T(p.dif.nombre)}${p.infinito ? ' · ' + T('Infinito') : ''}\n${gano ? T('Superaste las 20 oleadas') : T('Llegaste a la oleada {0}', p.oleada)}\n${T('Nivel {0}     Destruidos: {1}     Tiempo: {2}', p.nivel, p.bajas, m + ':' + g)}`;
-    const altoBotin = botin ? 232 : 0, botones = gano ? [['Seguir en infinito', () => this.seguirInfinito()], ...this.opciones()] : this.opciones();
-    this.time.delayedCall(gano ? 300 : this.caida ? 50 : 900, () => { this.panel = this.ventana(gano ? '¡Victoria!' : 'Nave destruida', detalle, botones, altoBotin + (nov.length ? nov.length * 40 + 20 : 0), y => {
+    const altoBotin = botin ? 232 : 0, premios = this.premios(nov, Pantalla.H - 580 - altoBotin - (gano ? 86 : 0)), botones = gano ? [['Seguir en infinito', () => this.seguirInfinito()], ...this.opciones()] : this.opciones();
+    this.time.delayedCall(gano ? 300 : this.caida ? 50 : 900, () => { this.panel = this.ventana(gano ? '¡Victoria!' : 'Nave destruida', detalle, botones, altoBotin + premios.alto, y => {
       const s = botin ? UI.tarjeta(this, Pantalla.W / 2, y + 112, 620, 216, { rareza: botin.rareza - 1, icono: 'i_' + botin.id, nombre: botin.nombre, tipo: 'Estaba en la caja', lineas: Partida.lineasItem(botin) }) : [];
-      nov.forEach((t, i) => s.push(UI.ajustado(this, Pantalla.W / 2, y + altoBotin + 22 + i * 40, '★ ' + t, 28, 630, CFG.color.oro, '800')));
-      return s;
+      return [...s, ...premios.dibujar(y + altoBotin)];
     }); });
   }
 }

@@ -17,7 +17,7 @@ class Tienda extends Phaser.Scene {
 
   // Redibuja todo tras cada toque: es una pantalla quieta y así no se desincroniza nada.
   dibujar() {
-    for (const c of Progreso.revisar(this.p)) { this.juego.novedades.push(T('Nave nueva: {0}', c.nombre)); this.mensaje = T('★ ¡Nave nueva: {0}!', c.nombre); }
+    for (const c of Progreso.revisar(this.p)) { this.juego.novedades.push(c); this.mensaje = T('★ ¡Nave nueva: {0}!', c.nombre); }
     UI.vaciar(this);
     const { W, H } = Pantalla;
     UI.fondo(this, Oleadas.fondo(this.p.oleada), 0.55);
