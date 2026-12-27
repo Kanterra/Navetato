@@ -10,12 +10,13 @@ window.Oleadas = {
       n, hp, dano, cada: [cada, cada * 0.7], tipos, dura: o.dura, final: esJefe,
       jefe: esJefe ? this.sacar(p, 'jefes') : null,
       mini: !esJefe && n % o.miniJefeCada === 0 ? this.sacar(p, 'jefes') : null,
-      capitan: !esJefe && n % o.capitanCada === 0 ? this.sacar(p, 'capitanes') : null
+      capitan: !esJefe && n % o.capitanCada === 0 ? this.sacar(p, 'capitanes') : null,
+      emboscada: Math.random() < o.emboscada.azar ? { id: this.sacar(p, 'emboscadores'), t: Phaser.Math.Between(...o.emboscada.entre) } : null
     };
   },
   // Al azar, sin repetir hasta que salieron los cuatro.
   sacar(p, cual) {
-    if (!p.bolsas[cual].length) p.bolsas[cual] = Phaser.Utils.Array.Shuffle(Object.keys(CFG[cual]));
+    if (!(p.bolsas[cual] || []).length) p.bolsas[cual] = Phaser.Utils.Array.Shuffle(Object.keys(CFG[cual]));
     return p.bolsas[cual].pop();
   },
   elegirTipo(o) {

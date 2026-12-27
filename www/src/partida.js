@@ -125,7 +125,7 @@ class Partida {
     return subio;
   }
   opcionesDeNivel() {
-    const inv = this.tieneInvocadoras, claves = Object.keys(CFG.nivel).filter(k => (inv || !CFG.nivel[k].siInvoca) && !(k === 'esquiva' && this.regla === 'caparazon'));
+    const inv = this.tieneInvocadoras, claves = Object.keys(CFG.nivel).filter(k => (inv || !CFG.nivel[k].siInvoca) && !this.lleno(k));
     return Phaser.Utils.Array.Shuffle(claves).slice(0, 4).map(k => {
       const r = this.sortearRareza(), n = CFG.nivel[k];
       return { nombre: n.nombre, icono: 'i_' + n.icono, rareza: r, da: { [k]: n.valor[r] } };
@@ -138,9 +138,20 @@ class Partida {
 
   // ---- Items ----
   itemAlAzar(minima, menos = []) {
-    const r = this.sortearRareza(minima), abiertos = CFG.items.filter(i => i.rareza - 1 === r && Progreso.itemAbierto(i) && !(i.unico && this.items.includes(i.id)));
+    const r = this.sortearRareza(minima), abiertos = CFG.items.filter(i => i.rareza - 1 === r && Progreso.itemAbierto(i) && this.sirve(i));
     const lista = abiertos.filter(i => !menos.includes(i.id) && (this.tieneInvocadoras || !Partida.soloInvoca(i) || Math.random() < 0.15));
     return Phaser.Utils.Array.GetRandom(lista.length ? lista : abiertos);
+  }
+  // Un item sirve si su efecto todavía puede crecer o si suma algún dato que no llegó a su tope. Los que no sirven no aparecen más.
+  sirve(i) { return !!(i.efecto && this.tiene(i.efecto) < (CFG.topes[i.efecto] || 1e9)) || Object.keys(i.da).some(k => i.da[k] > 0 && !this.lleno(k)); }
+  lleno(k) {
+    const t = this.total, r = this.regla;
+    return k === 'critico' ? t.critico >= 1 : k === 'velocidad' ? 1 + t.velocidad >= CFG.nave.velocidadTope : k === 'descuento' ? t.descuento >= 0.5 : k === 'hp' ? r === 'cristal' && this.hpMax >= this.clase.tope
+      : k === 'esquiva' ? r === 'caparazon' || t.esquiva >= (r === 'espectral' ? this.clase.tope : CFG.esquivaMax) : false;
+  }
+  cuantos(i) {   // para mostrar cuántos llevás: 'Ya tenés 2', o '2 de 3' si tiene tope
+    const tope = CFG.topes[i.efecto], n = tope ? this.tiene(i.efecto) : this.items.filter(id => id === i.id).length;
+    return n ? T(tope ? 'Ya tenés {0} de {1}' : 'Ya tenés {0}', n, tope) : '';
   }
   static soloInvoca(i) { return i.efecto === 'detonador' || Object.keys(i.da).some(k => k.startsWith('inv')); }
   sumarItem(item) { this.items.push(item.id); if (item.efecto) this.efectos[item.efecto] = (this.efectos[item.efecto] || 0) + 1; this.aplicar(item.da); }
@@ -208,7 +219,7 @@ class Partida {
     return { item: i, rareza: i.rareza - 1, nombre: i.nombre, icono: 'i_' + i.id, precio: this.precio(i.precio * (this.regla === 'seis' ? this.clase.precioItems : 1) * this.suertePrecio) };
   }
   sortear() {   // las ofertas bloqueadas se quedan
-    for (let k = 0; k < 4; k++) if (!this.ofertas[k] || !this.ofertas[k].bloqueada) this.ofertas[k] = null;
+    for (let k = 0; k < 4; k++) if (!this.ofertas[k] || !this.ofertas[k].bloqueada || (this.ofertas[k].item && !this.sirve(this.ofertas[k].item))) this.ofertas[k] = null;
     for (let k = 0; k < 4; k++) if (!this.ofertas[k]) this.ofertas[k] = Math.random() < CFG.tienda.armas ? this.ofertaArma() : this.ofertaItem();
     if (this.oleada <= 2 && !this.ofertas.some(o => o.arma)) { const k = this.ofertas.findIndex(o => !o.bloqueada); if (k >= 0) this.ofertas[k] = this.ofertaArma(); }
   }

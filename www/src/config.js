@@ -23,14 +23,16 @@ window.CFG = {
     campana: 20,            // en esta aparece el jefe final
     dura: 60,
     capitanCada: 3, miniJefeCada: 5, entraCapitan: 9, entraMiniJefe: 19, 
-    hpCapitan: [0.85, 1.35],                      // multiplica el HP de los capitanes: en la oleada 3 y de la 15 en adelante
-    miniJefe: { escala: 0.72, hp: [0.36, 0.52] },         // el mini jefe es uno de los 4 jefes, más chico y con menos HP
+    hpCapitan: [0.68, 1.12],                      // multiplica el HP de los capitanes: en la oleada 3 y de la 15 en adelante
+    miniJefe: { escala: 0.72, hp: [0.29, 0.43] },         // el mini jefe es uno de los 4 jefes, más chico y con menos HP
     jefeFinal: { hp: 0.6, seDebilita: 80 },      // pasados esos segundos recibe cada vez más daño, para que la pelea no sea eterna
     // Cuánto crecen los enemigos: 1 + a × (oleada − 1) + b × (oleada − 1)²
     hp: { a: 0.13, b: 0.07 }, dano: { a: 0.07, b: 0.0075 },
     cada: { primera: 1.5, ultima: 0.53 },        // segundos entre enemigos al empezar la oleada 1 y la 20 (al final de cada una, 30% menos)
     infinito: { hp: 1.13, dano: 1.05 },           // después de la 20, cada oleada multiplica por esto
-    maximoEnemigos: 45, maximoQuietos: 7
+    maximoEnemigos: 45, maximoQuietos: 7,
+    // Emboscada: en cualquier oleada, un capitán rápido llega desde atrás con refuerzos. azar = probabilidad; entre = en qué segundo; refuerzos = cuántos y cuántos más cada 4 oleadas; hp = como hpCapitan; suave = en las primeras 5 oleadas descansan más entre ataques
+    emboscada: { azar: 0.05, entre: [10, 26], refuerzos: 3, crece: 1, dura: 3.4, hp: [0.55, 1.05], suave: 1.5 }
   },
   regreso: { espera: 2, aviso: 1.3, embestida: 0.7 },   // el que pasa de largo vuelve desde atrás
 
@@ -65,6 +67,13 @@ window.CFG = {
     ariete:  { nombre: 'Capitán Ariete', hp: 640, dano: 3, defensa: 7, velocidad: 190, radio: 50, exp: 20, piezas: 12, pausa: 1.5, bala: 260, embestida: 1250, aviso: 0.8 },
     prisma:  { nombre: 'Capitana Prisma', hp: 510, dano: 1, defensa: 2, velocidad: 80, radio: 48, exp: 20, piezas: 12, pausa: 1.5, bala: 320, rayo: 2 }
   },
+  // Solo aparecen en las emboscadas. Se mueven sin parar y sus ataques te sacan del lugar cómodo.
+  emboscadores: {
+    vibora: { nombre: 'Capitana Víbora', hp: 470, dano: 1, defensa: 2, velocidad: 330, radio: 46, exp: 22, piezas: 14, pausa: 1.3, bala: 300, zona: 66 },
+    trueno: { nombre: 'Capitán Trueno', hp: 470, dano: 1, defensa: 3, velocidad: 300, radio: 48, exp: 22, piezas: 14, pausa: 1.3, bala: 330, rayo: 2 },
+    arana:  { nombre: 'Capitana Araña', hp: 460, dano: 1, defensa: 2, velocidad: 310, radio: 46, exp: 22, piezas: 14, pausa: 1.4, bala: 280 },
+    azor:   { nombre: 'Capitán Azor', hp: 500, dano: 2, defensa: 3, velocidad: 380, radio: 46, exp: 22, piezas: 14, pausa: 1.5, bala: 270, picada: 1250, apunta: 0.75 }
+  },
   jefes: {
     emperatriz: { nombre: 'La Emperatriz', hp: 2300, dano: 1, defensa: 4, velocidad: 95, radio: 80, exp: 40, piezas: 25, pausa: 1.5, bala: 300, rayo: 2 },
     leviatan:   { nombre: 'Leviatán', hp: 2200, dano: 1, defensa: 3, velocidad: 130, radio: 70, exp: 40, piezas: 25, pausa: 1.4, bala: 270 },
@@ -74,8 +83,12 @@ window.CFG = {
   // Antes de que aparezcan ya caen sus ataques. Entran por un lugar al azar y, hasta llegar a su puesto, reciben solo una parte del daño.
   llegada: { dura: 4, cada: 0.85, blindaje: 0.2 },
   // Aguante: segundos que como mínimo tardan en caer. Lo que pasa de ese ritmo de daño les hace solo 'resto'. A las naves flojas no las afecta.
-  aguante: { capitan: 15, mini: 18, final: 42, resto: 0.06 },
+  aguante: { capitan: 12, emboscada: 11, mini: 14, final: 42, resto: 0.06 },
+  // Blindaje: si un capitán o jefe pierde la mitad del HP en 'antes' segundos o menos, recibe 'menos' de daño durante 'dura'. extra = lo que puede alargarse la oleada para terminar de vencerlo.
+  blindaje: { antes: 20, menos: 0.7, dura: 20, extra: 15 },
   rayoJefe: { aviso: 0.95, dura: 0.4, ancho: 96 },
+  zonaJefe: { aviso: 1, dura: 2.8 },      // charcos que queman
+  topes: { hielo: 4, fuego: 5, rebote: 3, espejo: 7, reflejo: 5, satelite: 5, capsula: 1 },     // efectos que dejan de sumar: al llegar a esa cantidad, el item no aparece más
 
   // ---------- TORRETAS ----------
   // cada = segundos entre disparos. familia: llevar 2 o más de la misma da un bonus.
@@ -282,7 +295,7 @@ window.CFG = {
     { id: 'napalm',    nombre: 'Combustible vivo',    rareza: 2, precio: 26, da: {}, efecto: 'fuego', texto: '20% de prender fuego: quema por 3 segundos' },
     { id: 'furia',     nombre: 'Motor de furia',      rareza: 2, precio: 24, da: {}, efecto: 'furia', texto: 'Con menos de la mitad del HP, +40% de vel. de ataque' },
     { id: 'ancla',     nombre: 'Ancla gravitatoria',  rareza: 2, precio: 23, da: {}, efecto: 'ancla', texto: 'Quieta, la nave hace +35% de daño' },
-    { id: 'goma',      nombre: 'Balas de goma',       rareza: 2, precio: 25, da: {}, efecto: 'rebote', texto: 'Las balas rebotan una vez en los bordes' },
+    { id: 'goma',      nombre: 'Balas de goma',       rareza: 2, precio: 25, da: {}, efecto: 'rebote', texto: 'Las balas rebotan 1 vez más en los bordes' },
     { id: 'baliza',    nombre: 'Baliza pirata',       rareza: 2, precio: 20, da: { suerte: 1 }, efecto: 'baliza', texto: 'Salen 20% más enemigos (y más piezas)' },
     { id: 'diamante',  nombre: 'Punta de diamante',   rareza: 3, precio: 42, da: { perfora: 1, dano: -0.05 } },
     { id: 'reactor',   nombre: 'Reactor auxiliar',    rareza: 3, precio: 46, da: { dano: 0.15, cadencia: 0.15 } },
@@ -293,7 +306,7 @@ window.CFG = {
     { id: 'cerebro',   nombre: 'Cerebro de colmena',  rareza: 3, precio: 45, da: { invDano: 0.25, invHp: 0.25, dano: -0.05 } },
     { id: 'avispero',  nombre: 'Avispero',            rareza: 3, precio: 44, da: { invCadencia: 0.25, invDanoFijo: 1 } },
     { id: 'curvatura', nombre: 'Motor de curvatura',  rareza: 3, precio: 42, da: { velocidad: 0.28, esquiva: 0.05 } },
-    { id: 'capsula',   nombre: 'Cápsula de escape',   rareza: 3, precio: 50, da: {}, efecto: 'capsula', unico: true, texto: 'Una vez por partida, al caer volvés con medio HP' },
+    { id: 'capsula',   nombre: 'Cápsula de escape',   rareza: 3, precio: 50, da: {}, efecto: 'capsula', texto: 'Una vez por partida, al caer volvés con medio HP' },
     { id: 'espejo',    nombre: 'Cañón espejo',        rareza: 3, precio: 46, da: {}, efecto: 'espejo', texto: '15% de que cada disparo salga doble' },
     { id: 'satelite',  nombre: 'Satélite de combate', rareza: 3, precio: 45, da: {}, efecto: 'satelite', texto: 'Gira alrededor y corta lo que toca' },
     { id: 'estrella',  nombre: 'Corazón de estrella', rareza: 4, precio: 75, da: { dano: 0.35, critico: 0.1, hp: -3 } },

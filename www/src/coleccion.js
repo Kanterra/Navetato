@@ -38,7 +38,7 @@ class Coleccion extends Phaser.Scene {
       UI.tarjeta(this, W / 2, y, 696, altoFicha, { rareza: 0, icono: 't_' + o, nombre: c.nombre, tipo: T('Familia {0}', f.nombre),
         lineas: [...neutra.lineasTorreta({ tipo: o, nivel: 1 }), { t: T('Con otra de la familia: {0}', Partida.lineas(f.da).map(l => l.t).join(', ')), bueno: true }] });
     } else if (Progreso.itemAbierto(o)) {
-      UI.tarjeta(this, W / 2, y, 696, altoFicha, { rareza: o.rareza - 1, icono: 'i_' + o.id, nombre: o.nombre, tipo: CFG.rarezas[o.rareza - 1].nombre, lineas: Partida.lineasItem(o) });
+      UI.tarjeta(this, W / 2, y, 696, altoFicha, { rareza: o.rareza - 1, icono: 'i_' + o.id, nombre: o.nombre, tipo: T(CFG.rarezas[o.rareza - 1].nombre) + (CFG.topes[o.efecto] ? ' · ' + T('hasta {0} por partida', CFG.topes[o.efecto]) : ''), lineas: Partida.lineasItem(o) });
     } else {
       const c = CFG.clases.find(k => k.id === o.clase);
       UI.caja(this, W / 2, y, 696, altoFicha, { color: CFG.color.panel, borde: 0x3a4a78 });

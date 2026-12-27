@@ -131,8 +131,9 @@ window.IA = {
     if (!e.pasos) { e.turno = (e.turno + 1 + (Math.random() < 0.3 ? 1 : 0)) % ataques.length; e.pasos = e.total = ataques[e.turno][0]; }
     const [, cada, hacer] = ataques[e.turno];
     e.pasos--; hacer(e.total - 1 - e.pasos, furia);
-    e.reloj = e.pasos ? cada : c.pausa * (furia ? 0.65 : 1);
+    e.reloj = e.pasos ? cada : c.pausa * (furia ? 0.65 : 1) * IA.suave(e, j);
   },
+  suave(e, j) { return e.grupo === 'emboscadores' && j.p.oleada < 6 ? CFG.oleadas.emboscada.suave : 1; },
 
   capitan(e, j, s) {
     e.rotation = ABAJO;
@@ -168,6 +169,89 @@ window.IA = {
       if (e.reloj <= 0 && Math.abs(f) < 40) { e.estado = 'aviso'; e.reloj = c.aviso * (furia ? 0.75 : 1); }
     }
   },
+
+  // ---------- Emboscadores ----------
+  // Suben desde atrás, dan la vuelta arriba y no paran de moverse. Nunca se quedan justo delante de la nave. Devuelve false mientras entra.
+  movil(e, j, s) {
+    const c = e.cfg, m = e.radio + 16, furia = e.furioso = j.p.dif.furia || e.hp < e.hpMax / 2, v = c.velocidad * (furia ? 1.25 : 1);
+    e.libre = e.quietoAhora = true;
+    if (e.llegando) {
+      e.rotation = -ABAJO; e.y -= 700 * s; j.estela(e.x, e.y + e.radio, 0xff8a5a, 1.6);
+      if (e.y > 240) return false;
+      e.llegando = false; e.reloj = 0.7; e.vy = -300;
+    }
+    e.cambia -= s;
+    if (e.cambia <= 0) {
+      e.cambia = Phaser.Math.FloatBetween(0.8, 1.4); let k = 0;
+      do e.nx = Phaser.Math.Between(m, j.W - m); while (++k < 25 && (Math.abs(e.nx - e.x) < 130 || Math.abs(e.nx - j.nave.x) < 100));
+      e.ny = Phaser.Math.Between(225, Math.round(j.H * 0.38));
+    }
+    const dx = e.nx - e.x, dy = e.ny - e.y, d = Math.hypot(dx, dy) || 1, q = Math.min(v, d * 4), f = Math.min(1, 5 * s);
+    e.vx += (dx / d * q - e.vx) * f; e.vy += (dy / d * q - e.vy) * f; e.x += e.vx * s; e.y += e.vy * s;
+    e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, ABAJO - Phaser.Math.Clamp(e.vx / 700, -0.45, 0.45), 7 * s);
+    return true;
+  },
+
+  // Charcos que queman: donde está la nave y en la línea de tiro cómoda, justo debajo de ella.
+  vibora(e, j, s) {
+    const r = e.cfg.zona;
+    if (IA.movil(e, j, s)) IA.grande(e, j, s, 0, [
+      [3, 0.6, () => j.charco(j.nave.x, j.nave.y, r, e.dano)],
+      [3, 0.16, i => j.charco(e.x, e.y + 190 + i * 150, r * 0.95, e.dano)],
+      [3, 0.4, () => { const a = HACIA(e, j, 40); for (let k = -2; k <= 2; k++) j.balaEnemiga(e.x, e.y + 40, a + k * 0.24, e.cfg.bala, e.dano); }],
+      [5, 0.14, i => j.charco((i + 0.5) * j.W / 5, j.nave.y + (i % 2 ? 70 : -70), r * 0.8, e.dano)]
+    ]);
+  },
+
+  // Rayos en su propia columna, sobre la nave y de lado a lado.
+  trueno(e, j, s) {
+    const d = e.cfg.rayo * e.dano;
+    if (IA.movil(e, j, s)) IA.grande(e, j, s, 0, [
+      [3, 0.6, i => j.rayo(i % 2 ? j.nave.x : e.x, d)],
+      [2, 0.8, () => j.rayoCruzado(Phaser.Math.Clamp(j.nave.y, 130, j.H - 60), d)],
+      [1, 0, () => { j.rayo(j.nave.x, d); j.rayoCruzado(Phaser.Math.Clamp(j.nave.y, 130, j.H - 60), d); }],
+      [5, 0.2, () => { for (const k of [-29, 29]) j.balaEnemiga(e.x + k, e.y + 50, Math.atan2(j.nave.y - e.y - 50, j.nave.x - e.x - k), e.cfg.bala, e.dano); }]
+    ]);
+  },
+
+  // Redes de balas que se quedan flotando y cierran el paso.
+  arana(e, j, s) {
+    const jaula = () => {      // rodea a la nave y deja una salida
+      const n = j.nave, sale = Math.random() * 6.28;
+      for (let k = 0; k < 10; k++) { const a = sale + 0.75 + k * 4.78 / 9, x = n.x + Math.cos(a) * 135, y = n.y + Math.sin(a) * 135, t = 0.7; j.balaEnemiga(e.x, e.y + 20, Math.atan2(y - e.y - 20, x - e.x), Math.hypot(x - e.x, y - e.y - 20) / t, e.dano, false, t, 2.6); }
+    };
+    if (IA.movil(e, j, s)) IA.grande(e, j, s, 0, [
+      [2, 0.7, i => { for (let k = 0; k < 9; k++) j.balaEnemiga(e.x, e.y + 20, ABAJO + (k - 4) * 0.27 + i * 0.13, 430, e.dano, false, 0.55 + i * 0.3, 3); }],
+      [1, 0, jaula],
+      [4, 0.3, () => { const a = HACIA(e, j, 30); for (const k of [-0.2, 0, 0.2]) j.balaEnemiga(e.x, e.y + 30, a + k, e.cfg.bala, e.dano); }],
+      [6, 0.12, i => j.balaEnemiga((i + 0.5) * j.W / 6, e.y, Math.atan2(j.H * 0.6 - e.y, 0), 520, e.dano, false, 0.35 + (i % 3) * 0.25, 2.8)]
+    ]);
+  },
+
+  // Marca una línea y se lanza en picada, varias veces seguidas y desde cualquier lado. Suelta balas donde frena.
+  azor(e, j, s) {
+    const c = e.cfg, g = j.avisos, rojo = CFG.color.peligro;
+    if (e.estado === 'apunta') {
+      e.reloj -= s; e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, e.rumbo, 14 * s);
+      const u = 1 - Math.max(0, e.reloj) / c.apunta, x = Math.cos(e.rumbo), y = Math.sin(e.rumbo), l = 1500, a = e.radio;
+      g.fillStyle(rojo, 0.1 + u * 0.18).fillPoints([{ x: e.x - y * a, y: e.y + x * a }, { x: e.x + y * a, y: e.y - x * a }, { x: e.x + y * a + x * l, y: e.y - x * a + y * l }, { x: e.x - y * a + x * l, y: e.y + x * a + y * l }], true);
+      for (const k of [-a, a]) g.lineStyle(3, rojo, 0.9).lineBetween(e.x - y * k, e.y + x * k, e.x - y * k + x * l, e.y + x * k + y * l);
+      if (e.reloj <= 0) { e.estado = 'embiste'; Sonido.tocar('d_misil', 0.7); }
+    } else if (e.estado === 'embiste') {
+      const m = e.radio * 0.8; e.x += Math.cos(e.rumbo) * c.picada * s; e.y += Math.sin(e.rumbo) * c.picada * s; j.estela(e.x, e.y, 0xff6a4a, 1.6);
+      if (e.x < m || e.x > j.W - m || e.y < 170 || e.y > j.H - 90) {
+        e.x = Phaser.Math.Clamp(e.x, m, j.W - m); e.y = Phaser.Math.Clamp(e.y, 170, j.H - 90); j.temblar(0.006, 150);
+        const n = e.furioso ? 9 : 7; for (let k = 0; k < n; k++) j.balaEnemiga(e.x, e.y, k * Math.PI * 2 / n + 0.2, c.bala * 0.8, e.dano / 2);
+        if (--e.picadas > 0) IA.apuntar(e, j, 0.8); else { e.estado = 'mover'; e.reloj = c.pausa * (e.furioso ? 0.7 : 1) + 0.6; e.vx = e.vy = 0; e.nx = e.x; e.ny = 260; e.cambia = 0.9; }
+      }
+    } else if (IA.movil(e, j, s)) {
+      e.reloj -= s;
+      if (e.reloj > 0) return;
+      if ((e.turno = (e.turno + 1) % 2)) { e.picadas = e.furioso ? 3 : 2; IA.apuntar(e, j, 1); }
+      else { const a = HACIA(e, j, 30); for (let k = -3; k <= 3; k++) j.balaEnemiga(e.x, e.y + 30, a + k * 0.2, c.bala, e.dano / 2); e.reloj = c.pausa * IA.suave(e, j); }
+    }
+  },
+  apuntar(e, j, k) { e.estado = 'apunta'; e.rumbo = HACIA(e, j); e.reloj = e.cfg.apunta * k; Sonido.tocar('aviso'); },
 
   prisma(e, j, s) {
     e.rotation = ABAJO;

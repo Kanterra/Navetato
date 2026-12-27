@@ -44,7 +44,7 @@ class Tienda extends Phaser.Scene {
     Arte.imagen(this, W / 2, H * 0.24, 'brillo', 5.4).setTint(r.color).setAlpha(0.45).setBlendMode(1);
     titulo(this, W / 2, H * 0.09, '¡Caja abierta!', 62, '#ffb85a');
     const g = Arte.imagen(this, W / 2, H * 0.24, 'i_' + i.id, 3); this.tweens.add({ targets: g, y: H * 0.24 - 10, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-    UI.tarjeta(this, W / 2, y + 130, 660, 280, { rareza: i.rareza - 1, icono: 'i_' + i.id, nombre: i.nombre, tipo: T('Item · {0}', r.nombre), lineas: Partida.lineasItem(i) });
+    UI.tarjeta(this, W / 2, y + 130, 660, 280, { rareza: i.rareza - 1, icono: 'i_' + i.id, nombre: i.nombre, tipo: this.tipoDe({ item: i, rareza: i.rareza - 1 }), lineas: Partida.lineasItem(i) });
     UI.boton(this, W / 2, y + 340, 660, 104, 'Quedármelo', this.hacer(() => { p.sumarItem(i); listo(); }, 'compra'), { principal: true, tam: 40 });
     UI.boton(this, W / 2, y + 458, 660, 96, 'Desarmar', this.hacer(() => { p.piezas += p.valorItem(i); listo(); }), { precio: '+' + p.valorItem(i), tam: 34 });
   }
@@ -97,13 +97,13 @@ class Tienda extends Phaser.Scene {
 
   salir() { this.scene.stop('Juego'); this.scene.start('Menu'); }   // ya está guardada
 
-  static tipoDe(o) { return o.arma ? T('{0} · Nivel {1}', CFG.familias[CFG.torretas[o.tipo].familia].nombre, o.nivel) : T('Item · {0}', CFG.rarezas[o.rareza].nombre); }
+  tipoDe(o) { const n = o.item && this.p.cuantos(o.item); return n ? n : o.arma ? T('{0} · Nivel {1}', CFG.familias[CFG.torretas[o.tipo].familia].nombre, o.nivel) : T('Item · {0}', CFG.rarezas[o.rareza].nombre); }
 
   dibujarOferta(o, i, x, y, w, h) {
     if (!o) { UI.caja(this, x, y, w, h, { color: CFG.color.panelOscuro, alfa: 0.6 }); texto(this, x, y, 'Comprado', 32, '#7f8fba'); return; }
     const p = this.p, by = y + h / 2 - 52, anuncio = p.conAnuncio(i);
     const comprar = anuncio ? this.hacer(() => { const m = p.sinLugar(i); if (!m) this.detalle = { anuncio: i }; return m; }) : this.hacer(() => p.comprar(i), 'compra');
-    UI.tarjeta(this, x, y, w, h, { rareza: o.rareza, icono: o.icono, nombre: o.nombre, accion: comprar, tipo: Tienda.tipoDe(o), lineas: o.arma ? p.lineasTorreta(o) : Partida.lineasItem(o.item), pie: h < 310 ? 86 : 92 });
+    UI.tarjeta(this, x, y, w, h, { rareza: o.rareza, icono: o.icono, nombre: o.nombre, accion: comprar, tipo: this.tipoDe(o), lineas: o.arma ? p.lineasTorreta(o) : Partida.lineasItem(o.item), pie: h < 310 ? 86 : 92 });
     UI.boton(this, x - 48, by, w - 116, 84, '', comprar, { precio: o.precio, alcanza: p.piezas >= o.precio, color: anuncio ? 0x5a35b8 : p.piezas >= o.precio ? 0x2f8f56 : 0x3a4262, tam: 36, anuncio });
     UI.caja(this, x + w / 2 - 54, by, 88, 84, { color: o.bloqueada ? 0xd9982a : 0x3a4262, boton: true, accion: this.hacer(() => p.bloquear(i)) });
     UI.candado(this, x + w / 2 - 54, by - 4, 1.2, !o.bloqueada, o.bloqueada ? 1 : 0.7);
@@ -150,7 +150,7 @@ class Tienda extends Phaser.Scene {
   // Comprar mirando un anuncio lo que no alcanza a pagar.
   dibujarAnuncio(W, H, i, cerrar) {
     const p = this.p, o = p.ofertas[i], y = UI.marco(this, '', 762, cerrar);
-    UI.tarjeta(this, W / 2, y + 138, 656, 276, { rareza: o.rareza, icono: o.icono, nombre: o.nombre, tipo: Tienda.tipoDe(o), lineas: o.arma ? p.lineasTorreta(o) : Partida.lineasItem(o.item) });
+    UI.tarjeta(this, W / 2, y + 138, 656, 276, { rareza: o.rareza, icono: o.icono, nombre: o.nombre, tipo: this.tipoDe(o), lineas: o.arma ? p.lineasTorreta(o) : Partida.lineasItem(o.item) });
     texto(this, W / 2, y + 380, `${T('Te faltan {0} piezas. Mirá un anuncio y es tuyo.', o.precio - p.piezas)}\n${p.piezas ? T('Se gastan las {0} que te quedan.', p.piezas) + ' ' : ''}${T('Una vez por tienda.')}`, 28, '#ffffff').setLineSpacing(4).setWordWrapWidth(640);
     UI.boton(this, W / 2, y + 548, 640, 104, 'Ver anuncio', async () => {
       const r = await Anuncios.ver();
@@ -171,7 +171,7 @@ class Tienda extends Phaser.Scene {
     }
     if (d.item) {
       const it = CFG.items.find(o => o.id === d.item), volver = d.lista !== undefined ? () => { this.detalle = { lista: d.lista }; this.dibujar(); } : cerrar, y = UI.marco(this, '', 434, volver);
-      UI.tarjeta(this, W / 2, y + 138, 656, 276, { rareza: it.rareza - 1, icono: 'i_' + it.id, nombre: it.nombre, tipo: T('Item · {0}', CFG.rarezas[it.rareza - 1].nombre), lineas: Partida.lineasItem(it) });
+      UI.tarjeta(this, W / 2, y + 138, 656, 276, { rareza: it.rareza - 1, icono: 'i_' + it.id, nombre: it.nombre, tipo: this.tipoDe({ item: it, rareza: it.rareza - 1 }), lineas: Partida.lineasItem(it) });
       UI.boton(this, W / 2, y + 340, 656, 92, 'Cerrar', volver, { tam: 34 });
       return;
     }
