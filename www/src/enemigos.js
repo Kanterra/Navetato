@@ -253,6 +253,67 @@ window.IA = {
   },
   apuntar(e, j, k) { e.estado = 'apunta'; e.rumbo = HACIA(e, j); e.reloj = e.cfg.apunta * k; Sonido.tocar('aviso'); },
 
+  // No ataca. Escapa de la nave, pega un salto cuando lo golpean y se va si pasa demasiado tiempo.
+  banquero(e, j, s) {
+    e.queda -= s; e.susto -= s;
+    if (e.queda <= 0) {
+      e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, -ABAJO, 9 * s); e.y -= 620 * s; j.estela(e.x, e.y + e.radio, 0xffd84a, 1.4);
+      if (e.y < -90) { j.quitar(e); j.cartel('El banquero escapó', '#ffb48a'); }
+      return;
+    }
+    if (e.destello > 0 && e.susto <= 0) { e.susto = 1.1; e.cambia = 0; const lado = e.x < 130 ? 1 : e.x > j.W - 130 ? -1 : Math.random() < 0.5 ? -1 : 1; e.vx = lado * 780; e.vy = Phaser.Math.Between(-160, 160); j.estela(e.x, e.y, 0xffd84a, 1.6); }
+    IA.movil(e, j, s); e.furioso = false;
+  },
+
+  // La sombra de tu última nave: se mueve como un emboscador y cada torreta ataca a su manera, con las mejoras que tenías.
+  sombra(e, j, s) {
+    const z = e.cfg.zoom, q = e.con, n = j.nave, g = j.avisos, b = j.barras, late = 0.5 + 0.5 * Math.sin(j.time.now / 160);
+    e.rotation -= ABAJO;
+    if (e.llegando) { e.rotation = ABAJO; e.y += 330 * s; if (e.y > 260) { e.llegando = false; e.vy = 200; } } else IA.movil(e, j, s);
+    e.rotation += ABAJO; e.furioso = false;
+    const c = Math.cos(e.rotation), d = Math.sin(e.rotation), en = (x, y) => [e.x + (x * c - y * d) * z, e.y + (x * d + y * c) * z];
+    // aura violeta, humo y ojos rojos
+    g.fillStyle(0x7a2aff, 0.12 + late * 0.05).fillCircle(e.x, e.y, e.radio * 2.1).fillStyle(0x5a14c8, 0.2).fillCircle(e.x, e.y, e.radio * 1.6).lineStyle(3, 0xb06aff, 0.5 + late * 0.3).strokeCircle(e.x, e.y, e.radio * 1.7);
+    if (Math.random() < 0.5) j.estela(e.x + Phaser.Math.Between(-20, 20), e.y - e.radio, 0x6a2ad0, 1.5);
+    for (const k of [-1, 1]) { const [x, y] = en(4.6 * k, -11); b.fillStyle(0xff1a3a, 0.45).fillCircle(x, y, 7).fillStyle(0xff4a5a, 1).fillCircle(x, y, 4).fillStyle(0xffffff, 0.95).fillCircle(x, y, 1.6); }
+    if (q.regen && e.hp < e.hpMax && !e.llegando) e.hp = Math.min(e.hpMax, e.hp + e.hpMax * q.regen * s);
+    if (e.escudo > 0) e.escudo = Math.max(0, e.escudo - s);
+    if (e.escudo === 0) g.lineStyle(5, 0x9f7aff, 0.8).strokeCircle(e.x, e.y, e.radio * 1.35);
+    if (q.satelite) { e.vuelta += 2.6 * s; const m = Math.min(3, q.satelite); for (let i = 0; i < m; i++) { const a = e.vuelta + i * 6.283 / m, x = e.x + Math.cos(a) * 92, y = e.y + Math.sin(a) * 92; b.fillStyle(0xff2a5a, 0.35).fillCircle(x, y, 17).fillStyle(0x2a1450, 1).fillCircle(x, y, 11).lineStyle(3, 0xff5a7a, 1).strokeCircle(x, y, 11); if (Math.hypot(n.x - x, n.y - y) < 13 + j.p.radio) j.recibirDano(e.dano); } }
+    const mira = Math.atan2(n.y - e.y, n.x - e.x), cuantas = e.partes.filter(m => m).length;
+    e.partes.forEach((m, i) => {
+      if (!m || j.estado === 'fin') return;
+      const l = e.lugares[i], [x, y] = en(l.x, l.y); m.setPosition(x, y).setTint(e.destello > 0 ? 0xffa0a8 : 0x6a549c); m.rotation = mira;
+      if (e.llegando || !IA.ARMAS[m.arma.tipo]) return;
+      m.recarga -= s;
+      if (m.recarga > 0) return;
+      const [cada, tiro] = IA.ARMAS[m.arma.tipo];
+      m.recarga = cada * (0.65 + 0.2 * cuantas) / (q.ritmo * (1 + 0.1 * (m.arma.nivel - 1)) * (e.furia ? 1.2 : 1)) * (j.p.oleada < 6 ? 1.35 : 1);
+      const bala = (a, v, dano = 1, guiada) => { const o = j.balaEnemiga(x, y, a, v, dano * e.dano * (Math.random() < q.critico ? 2 : 1), guiada); if (!o) return; o.rebota = guiada ? 0 : Math.min(3, q.rebote || 0); o.hiela = Math.random() < 0.25 * (q.hielo || 0) || m.arma.tipo === 'criogenica'; o.de = e; o.gordo = q.tamano; Arte.escalar(o, q.tamano); };
+      tiro(bala, Math.atan2(n.y - y, n.x - x), j, e, x, y);
+      if (q.espejo && Math.random() < 0.15 * q.espejo) tiro((a, v, k, w) => bala(a + 0.14, v, k, w), Math.atan2(n.y - y, n.x - x), j, e, x, y);
+      Sonido.tocar('d_' + m.arma.tipo, 0.7, 0.8);
+    });
+  },
+  // Cada cuánto y cómo ataca cada torreta en manos de la sombra. Las que no están (armadura, escudo) no disparan.
+  ARMAS: {
+    basica: [1.2, (b, a) => b(a, 330)],
+    centinela: [1.2, (b, a) => b(a, 360)],
+    dispersion: [2.2, (b, a) => { for (let k = -2; k <= 2; k++) b(a + k * 0.2, 290); }],
+    pesada: [2.4, (b, a) => b(a, 520, 2)],
+    laser: [3.4, (b, a, j, e, x) => j.rayo(x, 2 * e.dano)],
+    electrica: [1.9, (b, a) => { for (const k of [-0.35, 0, 0.35]) b(a + k, 400); }],
+    buscadora: [2.8, (b, a) => b(a, 190, 1, true)],
+    misil: [3.2, (b, a) => b(a, 210, 2, true)],
+    lanzallamas: [2.6, (b, a, j, e) => { const n = j.nave; j.charco(n.x, n.y, 62, e.dano); }],
+    criogenica: [3, b => { for (let k = 0; k < 8; k++) b(k * 0.785 + 0.2, 230); }],
+    bumeran: [2.2, (b, a) => { b(a - 0.5, 300); b(a + 0.5, 300); }],
+    minas: [2.6, (b, a, j, e, x, y) => j.minaEnemiga(x, y + 20, 2 * e.dano)],
+    lanzadera: [5, (b, a, j, e, x, y) => IA.soltar(j, x, y)],
+    escuadron: [5, (b, a, j, e, x, y) => IA.soltar(j, x, y)]
+  },
+  soltar(j, x, y) { if (j.enemigos.length < CFG.oleadas.maximoEnemigos) j.crearEnemigo('perseguidor', x, y + 20); },
+
   prisma(e, j, s) {
     e.rotation = ABAJO;
     IA.grande(e, j, s, 270, [

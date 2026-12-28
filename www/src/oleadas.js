@@ -11,9 +11,15 @@ window.Oleadas = {
       jefe: esJefe ? this.sacar(p, 'jefes') : null,
       mini: !esJefe && n % o.miniJefeCada === 0 ? this.sacar(p, 'jefes') : null,
       capitan: !esJefe && n % o.capitanCada === 0 ? this.sacar(p, 'capitanes') : null,
-      emboscada: Math.random() < o.emboscada.azar ? { id: this.sacar(p, 'emboscadores'), t: Phaser.Math.Between(...o.emboscada.entre) } : null
+      emboscada: Math.random() < o.emboscada.azar ? { id: this.sacar(p, 'emboscadores'), t: Phaser.Math.Between(...o.emboscada.entre) } : null,
+      banquero: this.sucede(p, 'banquero'), lluvia: this.sucede(p, 'lluvia'), sombra: Progreso.ultima ? this.sucede(p, 'sombra') : 0      // en qué segundo, o 0 si no toca
     };
   },
+  probabilidad(p, cual) {
+    const q = CFG.sucesos[cual], c = p.clase;
+    return Math.min(q.tope, (q.azar + q.suerte * Math.max(0, p.total.suerte) + (q.suerte ? 0.03 * p.tiene('oro') : 0)) * (q.suerte && p.regla === 'boveda' ? c.atrae : 1));
+  },
+  sucede(p, cual) { return Math.random() < this.probabilidad(p, cual) ? Phaser.Math.Between(...CFG.sucesos[cual].entre) : 0; },
   // Al azar, sin repetir hasta que salieron los cuatro.
   sacar(p, cual) {
     if (!(p.bolsas[cual] || []).length) p.bolsas[cual] = Phaser.Utils.Array.Shuffle(Object.keys(CFG[cual]));

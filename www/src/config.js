@@ -23,8 +23,8 @@ window.CFG = {
     campana: 20,            // en esta aparece el jefe final
     dura: 60,
     capitanCada: 3, miniJefeCada: 5, entraCapitan: 9, entraMiniJefe: 19, 
-    hpCapitan: [0.68, 1.12],                      // multiplica el HP de los capitanes: en la oleada 3 y de la 15 en adelante
-    miniJefe: { escala: 0.72, hp: [0.29, 0.43] },         // el mini jefe es uno de los 4 jefes, más chico y con menos HP
+    hpCapitan: [0.54, 1.08],                      // multiplica el HP de los capitanes: en la oleada 3 y de la 15 en adelante
+    miniJefe: { escala: 0.72, hp: [0.24, 0.41] },         // el mini jefe es uno de los 4 jefes, más chico y con menos HP
     jefeFinal: { hp: 0.6, seDebilita: 80 },      // pasados esos segundos recibe cada vez más daño, para que la pelea no sea eterna
     // Cuánto crecen los enemigos: 1 + a × (oleada − 1) + b × (oleada − 1)²
     hp: { a: 0.13, b: 0.07 }, dano: { a: 0.07, b: 0.0075 },
@@ -34,11 +34,17 @@ window.CFG = {
     // Emboscada: en cualquier oleada, un capitán rápido llega desde atrás con refuerzos. azar = probabilidad; entre = en qué segundo; refuerzos = cuántos y cuántos más cada 4 oleadas; hp = como hpCapitan; suave = en las primeras 5 oleadas descansan más entre ataques
     emboscada: { azar: 0.05, entre: [10, 26], refuerzos: 3, crece: 1, dura: 3.4, hp: [0.55, 1.05], suave: 1.5 }
   },
+  // Sucesos por oleada. azar = probabilidad base; suerte = cuánto suma cada punto de suerte; tope = máximo; entre = en qué segundo.
+  sucesos: {
+    banquero: { azar: 0.01, suerte: 0.005, tope: 0.2, entre: [8, 28], queda: 24 },            // queda = segundos hasta que escapa
+    lluvia:   { azar: 0.01, suerte: 0.005, tope: 0.2, entre: [6, 40], dura: 6, piezas: 24, crece: 1.5, cae: 250 },
+    sombra:   { azar: 0.01, suerte: 0, tope: 0.01, entre: [10, 26] }                          // tu última nave que pasó la oleada 20
+  },
   regreso: { espera: 2, aviso: 1.3, embestida: 0.7 },   // el que pasa de largo vuelve desde atrás
 
   // hp, dano y cada multiplican los del enemigo (cada: menos = más enemigos)
   dificultades: [
-    { nombre: 'Normal',    texto: '8 tipos de enemigos',            color: 0x2f9e5f, hp: 1,    dano: 0.9,  cada: 1 },
+    { nombre: 'Normal',    texto: '8 tipos de enemigos',            color: 0x2f9e5f, hp: 1,    dano: 0.85, cada: 1 },
     { nombre: 'Difícil',   texto: 'Más fuertes y 2 enemigos nuevos', color: 0xd08a1e, hp: 1.25, dano: 1.25, cada: 0.9 },
     { nombre: 'Pesadilla', texto: 'Jefes furiosos y 4 nuevos',      color: 0xc02f55, hp: 1.6,  dano: 1.55, cada: 0.82, furia: true }
   ],
@@ -74,6 +80,10 @@ window.CFG = {
     arana:  { nombre: 'Capitana Araña', hp: 460, dano: 1, defensa: 2, velocidad: 310, radio: 46, exp: 22, piezas: 14, pausa: 1.4, bala: 280 },
     azor:   { nombre: 'Capitán Azor', hp: 500, dano: 2, defensa: 3, velocidad: 380, radio: 46, exp: 22, piezas: 14, pausa: 1.5, bala: 270, picada: 1250, apunta: 0.75 }
   },
+  // No ataca: escapa. Si lo destruís deja una caja.
+  banqueros: { banquero: { nombre: 'Banquero', hp: 430, dano: 1, defensa: 6, velocidad: 330, radio: 48, exp: 22, piezas: 14 } },
+  // La nave, las torretas y las mejoras las pone juego.llamarSombra
+  sombras: { sombra: { nombre: 'Sombra', hp: 470, dano: 1, defensa: 0, velocidad: 270, radio: 34, zoom: 1.9, exp: 24, piezas: 16, bala: 320 } },
   jefes: {
     emperatriz: { nombre: 'La Emperatriz', hp: 2300, dano: 1, defensa: 4, velocidad: 95, radio: 80, exp: 40, piezas: 25, pausa: 1.5, bala: 300, rayo: 2 },
     leviatan:   { nombre: 'Leviatán', hp: 2200, dano: 1, defensa: 3, velocidad: 130, radio: 70, exp: 40, piezas: 25, pausa: 1.4, bala: 270 },
@@ -83,12 +93,13 @@ window.CFG = {
   // Antes de que aparezcan ya caen sus ataques. Entran por un lugar al azar y, hasta llegar a su puesto, reciben solo una parte del daño.
   llegada: { dura: 4, cada: 0.85, blindaje: 0.2 },
   // Aguante: segundos que como mínimo tardan en caer. Lo que pasa de ese ritmo de daño les hace solo 'resto'. A las naves flojas no las afecta.
-  aguante: { capitan: 12, emboscada: 11, mini: 14, final: 42, resto: 0.06 },
+  aguante: { capitan: 12, emboscada: 11, mini: 14, final: 36, banquero: 7, sombra: 12, resto: 0.06 },
   // Blindaje: si un capitán o jefe pierde la mitad del HP en 'antes' segundos o menos, recibe 'menos' de daño durante 'dura'. extra = lo que puede alargarse la oleada para terminar de vencerlo.
   blindaje: { antes: 20, menos: 0.7, dura: 20, extra: 15 },
+  ataque: { dano: 1.5 },                   // si en esos 'antes' segundos no perdió la mitad del HP, entra en modo ataque: multiplica su daño
   rayoJefe: { aviso: 0.95, dura: 0.4, ancho: 96 },
   zonaJefe: { aviso: 1, dura: 2.8 },      // charcos que queman
-  topes: { hielo: 4, fuego: 5, rebote: 3, espejo: 7, reflejo: 5, satelite: 5, capsula: 1 },     // efectos que dejan de sumar: al llegar a esa cantidad, el item no aparece más
+  topes: { hielo: 4, fuego: 5, rebote: 3, espejo: 7, reflejo: 5, satelite: 5, capsula: 1, oro: 6, sigilo: 3 },     // efectos que dejan de sumar: al llegar a esa cantidad, el item no aparece más
 
   // ---------- TORRETAS ----------
   // cada = segundos entre disparos. familia: llevar 2 o más de la misma da un bonus.
@@ -211,7 +222,15 @@ window.CFG = {
     { id: 'duelista', nombre: 'Duelista', color: 0xff9f6a, torretas: ['basica', 'pesada'], da: { critico: 0.08 }, regla: 'duelo', poder: 1.5,
       reglas: ['Lleva solo 2 torretas, pero hacen 50% más de daño'], pide: { nivelTorreta: 4 } },
     { id: 'hidra', nombre: 'Hidra', color: 0x5fd86a, torretas: ['basica', 'criogenica'], da: {}, por: { dano: 0.85 }, regla: 'hidra', efectos: { cabeza: 3 }, crece: 5,
-      reglas: ['Tiene 3 cabezas que muerden a los que se acercan', 'Le crece otra cabeza cada 5 oleadas'], pide: { naves: 5 } }
+      reglas: ['Tiene 3 cabezas que muerden a los que se acercan', 'Le crece otra cabeza cada 5 oleadas'], pide: { naves: 5 } },
+    { id: 'boveda', nombre: 'Bóveda', color: 0x6fe0a0, torretas: ['basica', 'centinela'], da: { hp: 3, velocidad: -0.1 }, por: { dano: 0.85 }, regla: 'boveda', interes: 0.15, tope: 30, atrae: 2,
+      reglas: ['Al terminar cada oleada gana 15% de sus piezas, hasta 30', 'El doble de probabilidad de banqueros y lluvias de piezas'], pide: { banqueros: 5 } },
+    { id: 'acecho', nombre: 'Acecho', color: 0x9cff5a, torretas: ['laser', 'basica'], da: { critico: 0.05 }, por: { hp: 0.75 }, regla: 'acecho', cada: 12, dura: 3,
+      reglas: ['Cada 12 segundos desaparece por 3: nada la golpea', 'Mientras está oculta hace daño doble'], pide: { emboscadas: 3 } },
+    { id: 'sombra', nombre: 'Sombra', color: 0xc4d4ff, torretas: ['basica', 'buscadora'], da: {}, por: { dano: 0.82 }, regla: 'sombra', atraso: 0.5, parte: 0.45,
+      reglas: ['La sigue una sombra que repite sus disparos con 45% del daño'], pide: { sombras: 1 } },
+    { id: 'berserker', nombre: 'Colérica', color: 0xff4a5a, torretas: ['dispersion', 'basica'], da: { defensa: -3 }, regla: 'berserk', cada: 18, dura: 6, dano: 0.6, cadencia: 0.4,
+      reglas: ['Cada 18 segundos entra en modo ataque por 6', 'En modo ataque: +60% de daño y +40% de velocidad de ataque'], pide: { furiosos: 5 } }
   ],
 
   // ---------- EXPERIENCIA, PIEZAS Y TIENDA ----------
@@ -346,7 +365,11 @@ window.CFG = {
     { id: 'corazontitan', nombre: 'Corazón de titán', rareza: 3, precio: 44, clase: 'titan',      da: { hp: 9, velocidad: -0.06 } },
     { id: 'guadana',   nombre: 'Guadaña',             rareza: 3, precio: 46, clase: 'parca',      da: { critico: 0.05 }, efecto: 'remate', texto: 'Destruye al instante a los enemigos con menos de 12% de HP' },
     { id: 'guante',    nombre: 'Guante de duelo',     rareza: 3, precio: 45, clase: 'duelista',   da: { dano: 0.12, critico: 0.12 } },
-    { id: 'escama',    nombre: 'Huevo de hidra',      rareza: 3, precio: 45, clase: 'hidra',      da: { hp: 2 }, efecto: 'cabeza', texto: 'Suma una cabeza que muerde a los que se acercan' }
+    { id: 'escama',    nombre: 'Huevo de hidra',      rareza: 3, precio: 45, clase: 'hidra',      da: { hp: 2 }, efecto: 'cabeza', texto: 'Suma una cabeza que muerde a los que se acercan' },
+    { id: 'cajafuerte', nombre: 'Caja fuerte',        rareza: 3, precio: 44, clase: 'boveda',     da: { cosecha: 8 }, efecto: 'oro', texto: '+3% de probabilidad de banqueros y lluvias de piezas' },
+    { id: 'manto',     nombre: 'Manto de sigilo',     rareza: 3, precio: 45, clase: 'acecho',     da: { esquiva: 0.05 }, efecto: 'sigilo', texto: 'Después de un golpe, medio segundo más sin recibir daño' },
+    { id: 'negativo',  nombre: 'Negativo',            rareza: 3, precio: 45, clase: 'sombra',     da: { cadencia: 0.15, critico: 0.1 } },
+    { id: 'ira',       nombre: 'Ira embotellada',     rareza: 3, precio: 45, clase: 'berserker',  da: { dano: 0.28, defensa: -2 } }
   ],
   // Números de los efectos de items
   efectos: { pulso: 60, tesla: 45, tormenta: 26, fuego: 8, satelite: 26, agujero: 40, detonador: 0.8, reflejo: 34, mordida: 17 },   // daño base (crece con tu bonus de daño y la oleada)

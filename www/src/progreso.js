@@ -3,12 +3,14 @@ window.Progreso = {
   clases: ['explorador'],
   superada: 0,          // cuántas dificultades se superaron, en orden
   victorias: {},        // clase → dificultad más alta ganada (1, 2 o 3)
+  cuentas: {},          // lo que se cuenta sumando todas las partidas: banqueros, emboscadas, sombras y furiosos vencidos
+  ultima: null,         // última nave que pasó la oleada 20, con sus torretas y mejoras
   marcas: {},           // mejor valor logrado de cada dato que pide una nave
   records: {},          // clase → oleada más alta en modo infinito
   clase: 'explorador', dificultad: 0, infinito: false,   // última elección
   musica: 6, efectos: 5, disparos: 3,                    // volumen, de 0 a 10
   calidad: 'alta', idioma: 'en',
-  CLAVES: ['clases', 'superada', 'victorias', 'marcas', 'records', 'clase', 'dificultad', 'infinito', 'musica', 'efectos', 'disparos', 'calidad', 'idioma'],
+  CLAVES: ['clases', 'superada', 'victorias', 'marcas', 'cuentas', 'ultima', 'records', 'clase', 'dificultad', 'infinito', 'musica', 'efectos', 'disparos', 'calidad', 'idioma'],
 
   cargar() {
     try {
@@ -39,8 +41,15 @@ window.Progreso = {
   dificultadAbierta(i) { return CFG.desbloquearTodo || i <= this.superada; },
   itemAbierto(i) { return !i.clase || CFG.desbloquearTodo || !!this.victorias[i.clase]; },
 
+  CUENTAS: ['banqueros', 'emboscadas', 'sombras', 'furiosos'],
   ENTEROS: ['hp', 'defensa', 'juntadas', 'invocaciones', 'bajas', 'nivel', 'items', 'oleada', 'suerte', 'sinGolpes', 'velocidad', 'regen', 'jefes', 'nivelTorreta', 'naves'],
-  valor(p, dato) { return { hp: p.hpMax, defensa: p.defensa, juntadas: p.juntadas, invocaciones: p.maxInvocadas, bajas: p.bajas, nivel: p.nivel, items: p.items.length, oleada: p.oleada, sinGolpes: p.sinGolpes,
+  contar(dato) { if (!this.ensayo) this.cuentas[dato] = (this.cuentas[dato] || 0) + 1; },
+  recordar(p) {
+    if (this.ensayo) return;
+    const t = p.total, ef = {}; for (const k of ['rebote', 'espejo', 'hielo', 'satelite']) if (p.tiene(k)) ef[k] = p.tiene(k);
+    this.ultima = { clase: p.clase.id, torretas: p.torretas.map(x => x ? { tipo: x.tipo, nivel: x.nivel } : null), efectos: ef, defensa: p.defensa, esquiva: p.esquiva, critico: t.critico, ritmo: p.ritmo, poder: p.poder, velocidad: p.velocidad / CFG.nave.velocidad, tamano: p.tamano, regen: t.regen, robo: t.robo };
+  },
+  valor(p, dato) { if (this.CUENTAS.includes(dato)) return this.cuentas[dato] || 0; return { hp: p.hpMax, defensa: p.defensa, juntadas: p.juntadas, invocaciones: p.maxInvocadas, bajas: p.bajas, nivel: p.nivel, items: p.items.length, oleada: p.oleada, sinGolpes: p.sinGolpes,
     velocidad: Math.round(p.velocidad / CFG.nave.velocidad * 100), regen: Math.round(p.total.regen * 60), jefes: p.vencidos, nivelTorreta: Math.max(0, ...p.torretas.map(t => t ? t.nivel : 0)), naves: Object.keys(this.victorias).length }[dato] ?? p.total[dato]; },
 
   // Anota las mejores marcas y devuelve las naves que se acaban de abrir.
@@ -79,6 +88,8 @@ window.Progreso = {
   },
 
   comoSeAbre(c) {
+    const k0 = Object.keys(c.pide)[0], n0 = c.pide[k0];
+    if (this.CUENTAS.includes(k0)) return [T({ banqueros: 'Destruí {0} banqueros', emboscadas: 'Vencé {0} emboscadas', sombras: 'Vencé a la sombra de tu última nave', furiosos: 'Vencé a {0} capitanes o jefes en modo ataque' }[k0], n0), T('Llevás {0} de {1}, sumando todas tus partidas', this.cuentas[k0] || 0, n0)];
     const k = Object.keys(c.pide)[0], v = c.pide[k], q = x => Math.round(x * 100) + '%', m = this.marcas[k] || 0;
     if (k === 'dificultad') return [T('Superá la dificultad {0} con cualquier nave', CFG.dificultades[v - 1].nombre), ''];
     const nombre = { hp: T('Llegá a {0} de HP máximo en una partida', v), defensa: T('Llegá a {0} de defensa en una partida', v), cadencia: T('Llegá a +{0} de velocidad de ataque en una partida', q(v)), tamano: T('Llegá a +{0} de tamaño de ataque en una partida', q(v)),
