@@ -12,8 +12,8 @@ import com.getcapacitor.BridgeActivity;
 // Pantalla completa, y la pantalla no se apaga mientras el juego está abierto.
 public class MainActivity extends BridgeActivity {
   @Override public void onCreate(Bundle b) {
-    EdgeToEdge.enable(this);      // borde a borde en todas las versiones de Android, incluida la zona de la cámara
     super.onCreate(b);
+    EdgeToEdge.enable(this);      // borde a borde. Va después de super.onCreate: antes, Android arma la ventana con la barra de título
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     ocultar();
   }
