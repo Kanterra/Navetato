@@ -6,7 +6,8 @@ class Hangar extends Phaser.Scene {
     Pantalla.poner(this); Sonido.musica('menu'); Sonido.atenuar(false);
     this.elegida = Progreso.clase; this.dif = Progreso.dificultad; this.infinito = Progreso.infinito;
     this.guardada = Progreso.leerPartida(); this.ventana = null;       // ventana abierta: 'dificultad', 'modo' o 'perder'
-    this.filas = Pantalla.H >= 1440 ? 3 : 2; this.porPagina = this.filas * 4; this.paginas = Math.ceil(CFG.clases.length / this.porPagina);
+    // 3 filas de 4 en pantallas altas y 2 de 3 en las cortas: con 36 naves, todas las páginas quedan llenas
+    this.filas = Pantalla.H >= 1440 ? 3 : 2; this.col = this.filas > 2 ? 4 : 3; this.porPagina = this.filas * this.col; this.paginas = Math.ceil(CFG.clases.length / this.porPagina);
     this.pagina = Math.floor(CFG.clases.findIndex(c => c.id === this.elegida) / this.porPagina);
     this.dibujar(); this.cameras.main.fadeIn(200, 5, 8, 20);
     UI.deslizar(this, () => this.ventana ? [0, 0] : [104, this.finGrilla], d => { this.pagina = (this.pagina + d + this.paginas) % this.paginas; this.dibujar(); });
@@ -26,12 +27,12 @@ class Hangar extends Phaser.Scene {
     // Las naves, de a páginas. De las bloqueadas no se muestra cómo son.
     const alto = H < 1240 ? 124 : 156, paso = alto + 8, y0 = 112 + alto / 2;
     CFG.clases.slice(this.pagina * this.porPagina, (this.pagina + 1) * this.porPagina).forEach((k, i) => {
-      const x = 96 + (i % 4) * 176, y = y0 + Math.floor(i / 4) * paso, si = Progreso.claseAbierta(k.id), sel = k.id === this.elegida;
-      UI.caja(this, x, y, 168, alto, { color: sel ? 0x3a78b8 : si ? CFG.color.panel : CFG.color.panelOscuro, alfa: si ? 1 : 0.8, borde: sel ? 0x9ff0ff : 0x3a4a78, accion: () => { this.elegida = k.id; this.dibujar(); } });
-      if (si) { Arte.imagen(this, x, y - 16, 'brillo', alto / 92).setTint(k.color).setAlpha(0.26).setBlendMode(1); Arte.nave(this, x, y - 15, k.id, k.torretas, alto / 96); UI.ajustado(this, x, y + alto / 2 - 20, k.nombre, 24, 156, sel ? '#ffffff' : '#c9d6f4', '800'); }
+      const an = 704 / this.col, x = 8 + an * (i % this.col + 0.5), y = y0 + Math.floor(i / this.col) * paso, si = Progreso.claseAbierta(k.id), sel = k.id === this.elegida;
+      UI.caja(this, x, y, an - 8, alto, { color: sel ? 0x3a78b8 : si ? CFG.color.panel : CFG.color.panelOscuro, alfa: si ? 1 : 0.8, borde: sel ? 0x9ff0ff : 0x3a4a78, accion: () => { this.elegida = k.id; this.dibujar(); } });
+      if (si) { Arte.imagen(this, x, y - 16, 'brillo', alto / 92).setTint(k.color).setAlpha(0.26).setBlendMode(1); Arte.nave(this, x, y - 15, k.id, k.torretas, alto / 96); UI.ajustado(this, x, y + alto / 2 - 20, k.nombre, this.col < 4 ? 28 : 24, an - 20, sel ? '#ffffff' : '#c9d6f4', '800'); }
       else { titulo(this, x, y - 14, '?', alto * 0.38, '#4a5a88'); UI.candado(this, x, y + alto / 2 - 30, 1, false, 0.65); }
       const v = Progreso.victorias[k.id] || 0;      // un punto por dificultad ganada con esta nave
-      for (let q = 0; q < v; q++) this.add.circle(x - 66 + q * 22, y - alto / 2 + 18, 8, CFG.dificultades[q].color).setStrokeStyle(2, 0xffffff, 0.8);
+      for (let q = 0; q < v; q++) this.add.circle(x - an / 2 + 22 + q * 22, y - alto / 2 + 18, 8, CFG.dificultades[q].color).setStrokeStyle(2, 0xffffff, 0.8);
     });
     this.finGrilla = 112 + this.filas * paso;
     UI.paginas(this, this.finGrilla + 44, this.paginas, this.pagina, n => { this.pagina = n; this.dibujar(); });

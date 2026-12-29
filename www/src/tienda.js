@@ -4,7 +4,7 @@ class Tienda extends Phaser.Scene {
 
   create(d) {
     Pantalla.poner(this); Sonido.musica('tienda');
-    this.juego = d.juego; this.p = d.juego.p; this.mensaje = '';
+    this.juego = d.juego; this.p = d.juego.p; this.mensaje = ''; this.vista = null;
     const x = d.extra || {};      // al retomar una partida, las mismas mejoras y el mismo item de la caja
     this.opciones = x.opciones || null; this.botin = CFG.items.find(i => i.id === x.botin) || null;
     Anuncios.reponer();
@@ -110,7 +110,7 @@ class Tienda extends Phaser.Scene {
   }
 
   dibujarTorretas(y) {
-    const p = this.p, moviendo = this.moviendo, n = p.lugares.length, lado = n > 4 ? 106 : 116, paso = n > 4 ? 116 : 134, x0 = n > 4 ? 18 : 16;
+    const p = this.p, moviendo = this.moviendo, n = p.lugares.length, lado = n > 4 ? 88 : 116, paso = n > 4 ? 94 : 134, x0 = n > 4 ? 12 : 16;
     const t = texto(this, 20, y, moviendo >= 0 ? 'Tocá el lugar nuevo' : T('Torretas ({0}/{1})', p.torretas.filter(t => t).length, n), 29, moviendo >= 0 ? CFG.color.oro : '#ffffff', '800').setOrigin(0, 0.5);
     const b = p.bonusFamilias(), largo = b.length === 1 && b[0].cuantas > 3;      // con muchas iguales, el detalle no entra: se ve al tocar la torreta
     if (b.length && moviendo < 0) UI.ajustado(this, 702, y, b.map(k => `${T(k.nombre)} ×${k.cuantas}` + (b.length < 2 && !largo ? ': ' + Partida.lineas(k.da).map(l => l.t).join(', ') : '')).join('  ·  '), 26, 660 - t.width, CFG.color.bueno).setOrigin(1, 0.5);
@@ -128,8 +128,19 @@ class Tienda extends Phaser.Scene {
         if (p.parejaDe(l) >= 0) { this.add.circle(x + lado / 2 - 18, cy - lado / 2 + 18, 17, 0x2f8f56).setStrokeStyle(3, 0xc8ffd0); this.add.graphics({ x: x + lado / 2 - 18, y: cy - lado / 2 + 18 }).fillStyle(0xffffff).fillTriangle(-9, 5, 9, 5, 0, -9); }     // se puede combinar
       } else UI.caja(this, x, cy, lado, lado, { color: CFG.color.panelOscuro, alfa: 0.75, borde: moviendo >= 0 ? 0xffd84a : 0x3a4a78, accion, sombra: false });
       if (t && l === moviendo) UI.caja(this, x, cy, lado, lado, { color: 0xffd84a, alfa: 0.25, sombra: false });
-      UI.ajustado(this, x, cy + 76, p.lugares[l].nombre, 24, paso - 6, '#c9d6f4');
+      if (n > 4) texto(this, x, cy + 74, T(p.lugares[l].nombre).replace(' ', '\n'), 22, '#c9d6f4').setLineSpacing(-6); else UI.ajustado(this, x, cy + 76, p.lugares[l].nombre, 24, paso - 6, '#c9d6f4');
     });
+    const x1 = x0 + n * paso, lib = Math.min(146, 712 - x1); this.dibujarNave(712 - lib / 2, y + 92, lib);
+  }
+
+  // La nave como va quedando: cada compra le agrega o le agranda algo.
+  dibujarNave(x, y, lado) {
+    const p = this.p, m = p.modulos(), ahora = JSON.stringify([m, p.torretas]), z = lado / 66 / (p.clase.grande ? 1.1 : 1);
+    UI.caja(this, x, y, lado, lado, { color: CFG.color.panelOscuro, alfa: 0.75, borde: 0x3a4a78, sombra: false });
+    Arte.imagen(this, x, y, 'brillo', lado / 72).setTint(p.clase.color).setAlpha(0.35).setBlendMode(1);
+    Arte.nave(this, x, y, p.clase.id, p.torretas, z, m);
+    if (this.vista && this.vista !== ahora) { const b = Arte.imagen(this, x, y, 'brillo', lado / 50).setBlendMode(1); this.tweens.add({ targets: b, alpha: 0, scale: b.scale * 1.5, duration: 420, onComplete: () => b.destroy() }); }
+    this.vista = ahora;
   }
 
   contar() { const c = {}; for (const id of this.p.items) c[id] = (c[id] || 0) + 1; return c; }

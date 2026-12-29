@@ -34,7 +34,7 @@ class Juego extends Phaser.Scene {
     this.destino = { x: this.nave.x, y: this.nave.y }; this.vel = 0; this.inclina = 0;
     this.cuadroNave = -1; this.caida = false; this.invulnerable = 0; this.pausado = false; this.dedo = null;
     this.calor = 0; this.doble = 0; this.quieta = 0; this.cuentaTesla = 0; this.cuentaMisil = 0; this.relojAgujero = 5;
-    this.satelites = []; this.giroSat = 0; this.impetu = 0; this.pulsos = 0; this.relojPulso = 0; this.cabezas = []; this.cuellos = [];
+    this.satelites = []; this.modulos = []; this.giroSat = 0; this.impetu = 0; this.pulsos = 0; this.relojPulso = 0; this.cabezas = []; this.cuellos = [];
 
     this.crearControles();
     this.crearInterfaz();
@@ -158,9 +158,11 @@ class Juego extends Phaser.Scene {
     this.limpiarCampo();
     this.cartel('¡Oleada superada!', '#8df07a'); Sonido.tocar('oleada'); Sonido.musica(this.p.oleada > 10 ? 'pelea2' : 'pelea');
   }
-  limpiarCampo() {
+  // Con quedanAtaques, lo que ya estaba disparado sigue su camino.
+  limpiarCampo(quedanAtaques) {
     for (const e of this.enemigos) if (!e.muerto) { this.explosion(e.x, e.y, e.radio * 1.2); e.muerto = true; }
     this.compactar();
+    if (quedanAtaques) { for (const b of this.balasEnemigas) b.de = null; this.regresos.length = this.llegadas.length = 0; return; }
     for (const l of [this.balasEnemigas, this.minasEnemigas, this.minas]) while (l.length) this.guardar(l, 0);
     for (const l of [this.rayosActivos, this.regresos, this.pendientes, this.agujeros, this.llegadas, this.zonas]) l.length = 0;
   }
@@ -185,6 +187,8 @@ class Juego extends Phaser.Scene {
   vestirNave() {
     const p = this.p;
     p.torretas.forEach((t, i) => { this.armas[i].setVisible(!!t); if (t) Arte.cambiar(this.armas[i], 't_' + t.tipo, (0.48 + t.nivel * 0.03) * (this.grande > 1 ? 1.2 : p.regla === 'duelo' ? 1.3 : 1)); });
+    for (const o of this.modulos) o.destroy();
+    this.modulos = Arte.modulos(this, this.nave.x, this.nave.y, p.modulos(), this.grande); for (const o of this.modulos) o.setDepth(5.5);
     while (this.cabezas.length > p.cabezas) this.guardarImagen(this.cabezas.pop().img);
     while (this.cabezas.length < p.cabezas) this.cabezas.push({ x: this.nave.x, y: this.nave.y, vx: 0, vy: 0, reloj: Math.random() * 0.5, fase: Math.random() * 6, img: this.sacar('cabeza', this.nave.x, this.nave.y, 7) });
     while (this.satelites.length > p.tiene('satelite')) this.satelites.pop().destroy();
@@ -241,6 +245,7 @@ class Juego extends Phaser.Scene {
     this.halo.setPosition(n.x, n.y + 6).setScale((1.05 + Math.sin(this.time.now / 180) * 0.05) * m).setAlpha(this.doble > 0 ? 0.85 : 0.3 + (p.regla === 'cometa' ? this.impetu : this.calor) * 0.5);
     if (p.regla === 'cometa' && this.impetu > 0.3) this.estela(n.x, n.y + 24, p.clase.color, 0.6 + this.impetu);
     p.lugares.forEach((l, i) => { const a = this.armas[i]; a.x = n.x + cubre(l.x); a.y = n.y + l.y * m; a.alpha = n.alpha; });
+    for (const o of this.modulos) { o.x = n.x + cubre(o.dx); o.y = n.y + o.dy * m; o.scaleX = o.ancho * Math.cos(this.inclina * 0.5); o.alpha = n.alpha; }
     if (this.sombra) {      // Sombra: queda donde estaba la nave hace un rato
       this.rastro.push({ x: n.x, y: n.y, t: p.tiempo }); while (this.rastro.length > 1 && p.tiempo - this.rastro[0].t > p.clase.atraso) this.rastro.shift();
       this.sombra.setPosition(this.rastro[0].x, this.rastro[0].y);
@@ -403,8 +408,8 @@ class Juego extends Phaser.Scene {
   }
   get crece() { return this.p.poder * (1 + 0.12 * (Math.min(this.p.oleada, 30) - 1)); }      // los efectos crecen con tu daño y con la oleada
   danoEfecto(k) { return CFG.efectos[k] * this.crece; }
-  get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (this.ira > 0 ? p.clase.cadencia : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? 0.4 * p.tiene('furia') : 0); }
-  get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (this.ira > 0 ? 1 + p.clase.dano : 1) * (p.regla === 'furiosa' ? 1 + p.clase.tope * (1 - p.hp / p.hpMax) : p.regla === 'cometa' ? Phaser.Math.Linear(p.clase.quieta, p.clase.tope, Math.min(1, this.impetu * 1.5)) : 1) * (1 + 0.25 * p.tiene('impulso') * Math.min(1, this.impetu * 1.5)) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + 0.35 * p.tiene('ancla') : 1); }
+  get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (this.ira > 0 ? p.clase.cadencia : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? CFG.porEfecto.furia * p.tiene('furia') : 0); }
+  get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (this.ira > 0 ? 1 + p.clase.dano : 1) * (p.regla === 'furiosa' ? 1 + p.clase.tope * (1 - p.hp / p.hpMax) : p.regla === 'cometa' ? Phaser.Math.Linear(p.clase.quieta, p.clase.tope, Math.min(1, this.impetu * 1.5)) : 1) * (1 + CFG.porEfecto.impulso * p.tiene('impulso') * Math.min(1, this.impetu * 1.5)) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + CFG.porEfecto.ancla * p.tiene('ancla') : 1); }
 
   // ---------- Torretas ----------
   disparar(s) {
@@ -431,7 +436,7 @@ class Juego extends Phaser.Scene {
       const gorda = t.tipo === 'pesada' || t.tipo === 'misil' || t.tipo === 'criogenica';
       this.brillo('destello', x + Math.cos(a) * 17, y + Math.sin(a) * 17, { de: 0.2, a: gorda ? 0.6 : 0.36, dura: 0.07, color: c.color });
       const desde = this.sombra ? [[0, 0, 1], [this.sombra.x - this.nave.x, this.sombra.y - this.nave.y, p.clase.parte]] : [[0, 0, 1]];
-      const n = c.balas || 1, veces = p.tiene('espejo') && Math.random() < 0.15 * p.tiene('espejo') ? 2 : 1;
+      const n = c.balas || 1, veces = p.tiene('espejo') && Math.random() < CFG.porEfecto.espejo * p.tiene('espejo') ? 2 : 1;
       for (let v = 0; v < veces; v++) for (let k = 0; k < n; k++) {
         const ang = a + (n > 1 ? k / (n - 1) - 0.5 : c.llama ? Math.random() - 0.5 : 0) * (c.abre || 0) * Math.PI / 180 + v * 0.12;
         const critico = Math.random() < p.total.critico;
@@ -673,11 +678,11 @@ class Juego extends Phaser.Scene {
   destruir(e) {
     const p = this.p, c = e.cfg, x = e.x, y = e.y;
     e.muerto = true; p.bajas++;
+    if (e.con) for (const b of this.balasEnemigas) if (b.de === e) b.de = null;      // sus ataques siguen en pantalla, pero ya no lo curan
     Sonido.tocar(e.grande ? 'jefeCae' : 'romper', e.radio < 20 ? 1.5 : 1);
     if (e.grande) {
       for (let i = 0; i < 6; i++) this.pendientes.push({ t: i * 0.09, x: x + Phaser.Math.Between(-e.radio, e.radio), y: y + Phaser.Math.Between(-e.radio, e.radio), r: 60, d: 0 });
       this.explosion(x, y, e.radio * 1.9); this.onda(x, y, 420, 0xffd0a0, 0.6); this.temblar(0.014, 420);
-      while (this.balasEnemigas.length) { const b = this.balasEnemigas[0]; this.chispas(b.x, b.y, 1, 0xff6a90); this.guardar(this.balasEnemigas, 0); }
     } else this.explosion(x, y, e.radio * 1.35);
 
     const cuantas = Math.floor(c.piezas) + (Math.random() < c.piezas % 1 ? 1 : 0), fila = Math.min(cuantas, 7);
@@ -894,10 +899,10 @@ class Juego extends Phaser.Scene {
       this.p.cofres.push(1); this.cartel('¡Caja recogida!', '#6fe9ff'); this.refrescar();
     }
   }
-  soltarBotinFinal() {   // cayó el jefe final: se limpia todo y queda la caja
+  soltarBotinFinal() {   // cayó el jefe final: explotan los demás y queda la caja. Sus ataques siguen, pero ya no pueden destruir la nave
     const { x, y } = this.vencido;
     this.vencido = null; this.estado = 'botin'; Sonido.musica(null);
-    this.limpiarCampo();
+    this.limpiarCampo(true);
     while (this.balas.length) this.guardar(this.balas, 0);
     this.soltarCaja(x, y);
   }
@@ -926,13 +931,15 @@ class Juego extends Phaser.Scene {
   escudoListo() { return this.p.torretas.findIndex((t, i) => t && t.tipo === 'escudo' && this.escudos[i] <= 0); }
 
   recibirDano(dano) {
-    if (this.invulnerable > 0 || this.estado !== 'pelea' || this.vencido) return false;
+    const ganada = this.estado === 'botin';
+    if (this.invulnerable > 0 || (this.estado !== 'pelea' && !ganada) || this.vencido) return false;
     const p = this.p, n = this.nave, e = this.escudoListo(), esquiva = e < 0 && Math.random() < p.esquiva;
     if (e >= 0) { this.escudos[e] = p.recargaEscudo(p.torretas[e]); this.onda(n.x, n.y, 75, 0x6fc8ff); }
     if (esquiva && p.regla === 'espectral') { this.doble = p.clase.dura; this.onda(n.x, n.y, 90, 0xc9b8ff); }
     const frena = e < 0 && !esquiva && this.cristal;
     if (frena) { this.cristal = false; this.onda(n.x, n.y, 110, 0xffa8e8); this.chispas(n.x, n.y, 16, 0xffc8f4); }
-    const d = e >= 0 || esquiva || frena ? 0 : Partida.sortearDano(dano + p.tiene('maldito'), p.defensa);
+    let d = e >= 0 || esquiva || frena ? 0 : Partida.sortearDano(dano + p.tiene('maldito'), p.defensa);
+    if (ganada) d = Math.min(d, p.hp - 1);
     this.dolio = d > 0; p.hp -= d; this.invulnerable = CFG.nave.invulnerable + 0.5 * p.tiene('sigilo');
     this.numero(n.x, n.y - 30, d ? '-' + d : '0', d ? 0xff8a9f : 0x9fc4ff, d > 1);   // 0 = lo frenó la defensa, la esquiva o el escudo
     Sonido.tocar(d ? 'dano' : 'freno');
@@ -1025,7 +1032,7 @@ class Juego extends Phaser.Scene {
     for (const o of this.partesNave()) o.setVisible(false);
     this.explosion(this.nave.x, this.nave.y, 120, this.p.clase.color); this.onda(this.nave.x, this.nave.y, 300, 0xffffff, 0.6); this.temblar(0.016, 400);
   }
-  partesNave() { return [this.nave, this.halo, this.burbuja, ...(this.sombra ? [this.sombra] : []), ...this.fuegos, ...this.armas, ...this.satelites, ...this.cabezas.map(c => c.img), ...this.cuellos]; }
+  partesNave() { return [this.nave, this.halo, this.burbuja, ...(this.sombra ? [this.sombra] : []), ...this.fuegos, ...this.armas, ...this.modulos, ...this.satelites, ...this.cabezas.map(c => c.img), ...this.cuellos]; }
 
   // ---------- Revivir con un anuncio, una vez por partida ----------
   caer() {
@@ -1055,6 +1062,7 @@ class Juego extends Phaser.Scene {
 
   terminar(gano) {
     const p = this.p;
+    if (gano) this.limpiarCampo();
     if (gano || p.oleada > CFG.oleadas.campana) Progreso.recordar(p);      // pasó la oleada 20: puede volver como sombra
     if (gano && p.infinito) { p.cofres.push(2); this.estado = 'cierre'; this.queda = 1.2; this.ola.final = false; this.cartel('¡Jefe vencido!', '#8df07a'); Sonido.tocar('oleada'); return; }
     Progreso.borrarPartida();

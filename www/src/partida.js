@@ -67,7 +67,7 @@ class Partida {
   tiene(efecto) { return (this.efectos[efecto] || 0) + (this.clase.efectos && this.clase.efectos[efecto] || 0); }   // de los items y de la nave
   danoDe(t) {
     const c = CFG.torretas[t.tipo];
-    return Math.max(1, Math.round((c.dano + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * CFG.porNivel[t.nivel - 1] * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1) * (this.regla === 'duelo' ? this.clase.poder : 1)));
+    return Math.max(1, Math.round((c.dano * CFG.porNivel[t.nivel - 1] + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1) * (this.regla === 'duelo' ? this.clase.poder : 1)));
   }
   hpDe(t) { return Math.max(1, Math.round((CFG.torretas[t.tipo].hp + this.total.invHpFijo) * (1 + 0.7 * (t.nivel - 1)) * (1 + this.total.invHp))); }
   maximoDe(t) { return CFG.torretas[t.tipo].maximo + (t.nivel > 2 ? 1 : 0) + this.total.invMax; }
@@ -152,6 +152,17 @@ class Partida {
   cuantos(i) {   // para mostrar cuántos llevás: 'Ya tenés 2', o '2 de 3' si tiene tope
     const tope = CFG.topes[i.efecto], n = tope ? this.tiene(i.efecto) : this.items.filter(id => id === i.id).length;
     return n ? T(tope ? 'Ya tenés {0} de {1}' : 'Ya tenés {0}', n, tope) : '';
+  }
+  // Módulos que se le ven a la nave: { canon: 2, … } y las luces de los efectos (colores)
+  modulos() {
+    const n = {}, luces = [];
+    for (const id of this.items) {
+      const i = CFG.items.find(k => k.id === id); if (!i) continue;
+      for (const m in CFG.modulos) if (CFG.modulos[m].some(k => i.da[k] > 0)) n[m] = (n[m] || 0) + 1;
+      const c = i.efecto && CFG.colorEfecto[i.efecto]; if (c && !luces.includes(c)) luces.push(c);
+    }
+    const l = {}; for (const m in CFG.modulos) if (n[m]) l[m] = CFG.moduloCrece.filter(k => n[m] >= k).length;
+    return { partes: l, luces: luces.slice(0, CFG.nucleos.length) };
   }
   static soloInvoca(i) { return i.efecto === 'detonador' || Object.keys(i.da).some(k => k.startsWith('inv')); }
   sumarItem(item) { this.items.push(item.id); if (item.efecto) this.efectos[item.efecto] = (this.efectos[item.efecto] || 0) + 1; this.aplicar(item.da); }

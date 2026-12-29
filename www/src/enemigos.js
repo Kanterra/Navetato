@@ -253,16 +253,35 @@ window.IA = {
   },
   apuntar(e, j, k) { e.estado = 'apunta'; e.rumbo = HACIA(e, j); e.reloj = e.cfg.apunta * k; Sonido.tocar('aviso'); },
 
-  // No ataca. Escapa de la nave, pega un salto cuando lo golpean y se va si pasa demasiado tiempo.
+  // No ataca. Cruza toda la pantalla a toda velocidad, lejos de la nave, y pega un quiebre cuando le viene una bala encima.
   banquero(e, j, s) {
+    const c = e.cfg, n = j.nave, m = e.radio + 14;
     e.queda -= s; e.susto -= s;
     if (e.queda <= 0) {
-      e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, -ABAJO, 9 * s); e.y -= 620 * s; j.estela(e.x, e.y + e.radio, 0xffd84a, 1.4);
+      e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, -ABAJO, 9 * s); e.y -= 720 * s; j.estela(e.x, e.y + e.radio, 0xffd84a, 1.2);
       if (e.y < -90) { j.quitar(e); j.cartel('El banquero escapó', '#ffb48a'); }
       return;
     }
-    if (e.destello > 0 && e.susto <= 0) { e.susto = 1.1; e.cambia = 0; const lado = e.x < 130 ? 1 : e.x > j.W - 130 ? -1 : Math.random() < 0.5 ? -1 : 1; e.vx = lado * 780; e.vy = Phaser.Math.Between(-160, 160); j.estela(e.x, e.y, 0xffd84a, 1.6); }
-    IA.movil(e, j, s); e.furioso = false;
+    e.cambia -= s;
+    if (e.cambia <= 0 || Math.hypot(e.nx - e.x, e.ny - e.y) < 40) {      // otro punto del mapa, lejos de donde está y de la nave
+      e.cambia = Phaser.Math.FloatBetween(0.5, 1.1); let k = 0;
+      do { e.nx = Phaser.Math.Between(m, j.W - m); e.ny = Phaser.Math.Between(130, Math.round(j.H * 0.86)); } while (++k < 25 && (Math.hypot(e.nx - e.x, e.ny - e.y) < 220 || Math.hypot(e.nx - n.x, e.ny - n.y) < 230));
+    }
+    if (e.susto <= 0) for (const b of j.balas) {
+      const dx = e.x - b.x, dy = e.y - b.y, a = b.vuelve ? b.rumbo : b.rotation, x = Math.cos(a), y = Math.sin(a), va = dx * x + dy * y, lado = dy * x - dx * y;
+      if (va < 0 || va > 190 || Math.abs(lado) > e.radio + 16) continue;
+      let k = lado < 0 ? -1 : 1; const px = e.x - y * k * 110; if (px < m || px > j.W - m) k = -k;      // hacia el lado más corto, salvo que dé contra el borde
+      e.vx = -y * k * 900; e.vy = x * k * 900; e.susto = c.esquiva; e.frenado = 0.16; j.estela(e.x, e.y, 0xffd84a, 1.4); Sonido.tocar('freno', 1.8, 0.4); break;
+    }
+    e.frenado = (e.frenado || 0) - s;
+    if (e.frenado <= 0) {
+      let dx = e.nx - e.x, dy = e.ny - e.y; const d = Math.hypot(dx, dy) || 1, q = Math.hypot(e.x - n.x, e.y - n.y), f = Math.min(1, 7 * s); dx /= d; dy /= d;
+      if (q < 200) { const u = (200 - q) / 90; dx += (e.x - n.x) / (q || 1) * u; dy += (e.y - n.y) / (q || 1) * u; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; }      // si la nave se le acerca, se abre
+      e.vx += (dx * c.velocidad - e.vx) * f; e.vy += (dy * c.velocidad - e.vy) * f;
+    }
+    e.x = Phaser.Math.Clamp(e.x + e.vx * s, m, j.W - m); e.y = Phaser.Math.Clamp(e.y + e.vy * s, 110, j.H - 60);
+    e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, Math.atan2(e.vy, e.vx), 11 * s);
+    if (Math.random() < 0.6) j.estela(e.x - Math.cos(e.rotation) * e.radio, e.y - Math.sin(e.rotation) * e.radio, 0xffd84a, 0.8);
   },
 
   // La sombra de tu última nave: se mueve como un emboscador y cada torreta ataca a su manera, con las mejoras que tenías.
@@ -291,7 +310,7 @@ window.IA = {
       m.recarga = cada * (0.65 + 0.2 * cuantas) / (q.ritmo * (1 + 0.1 * (m.arma.nivel - 1)) * (e.furia ? 1.2 : 1)) * (j.p.oleada < 6 ? 1.35 : 1);
       const bala = (a, v, dano = 1, guiada) => { const o = j.balaEnemiga(x, y, a, v, dano * e.dano * (Math.random() < q.critico ? 2 : 1), guiada); if (!o) return; o.rebota = guiada ? 0 : Math.min(3, q.rebote || 0); o.hiela = Math.random() < 0.25 * (q.hielo || 0) || m.arma.tipo === 'criogenica'; o.de = e; o.gordo = q.tamano; Arte.escalar(o, q.tamano); };
       tiro(bala, Math.atan2(n.y - y, n.x - x), j, e, x, y);
-      if (q.espejo && Math.random() < 0.15 * q.espejo) tiro((a, v, k, w) => bala(a + 0.14, v, k, w), Math.atan2(n.y - y, n.x - x), j, e, x, y);
+      if (q.espejo && Math.random() < CFG.porEfecto.espejo * q.espejo) tiro((a, v, k, w) => bala(a + 0.14, v, k, w), Math.atan2(n.y - y, n.x - x), j, e, x, y);
       Sonido.tocar('d_' + m.arma.tipo, 0.7, 0.8);
     });
   },
