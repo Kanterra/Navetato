@@ -67,7 +67,7 @@ class Partida {
   tiene(efecto) { return (this.efectos[efecto] || 0) + (this.clase.efectos && this.clase.efectos[efecto] || 0); }   // de los items y de la nave
   danoDe(t) {
     const c = CFG.torretas[t.tipo];
-    return Math.max(1, Math.round((c.dano * CFG.porNivel[t.nivel - 1] + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1) * (this.regla === 'duelo' ? this.clase.poder : 1)));
+    return Math.max(1, Math.round((c.dano + (c.invoca ? this.total.invDanoFijo : this.total.danoFijo)) * CFG.porNivel[t.nivel - 1] * this.poder * (c.invoca ? 1 + this.total.invDano : this.regla === 'madre' ? this.clase.otras : 1) * (this.regla === 'duelo' ? this.clase.poder : 1)));
   }
   hpDe(t) { return Math.max(1, Math.round((CFG.torretas[t.tipo].hp + this.total.invHpFijo) * (1 + 0.7 * (t.nivel - 1)) * (1 + this.total.invHp))); }
   maximoDe(t) { return CFG.torretas[t.tipo].maximo + (t.nivel > 2 ? 1 : 0) + this.total.invMax; }

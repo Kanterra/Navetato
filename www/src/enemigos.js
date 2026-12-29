@@ -263,11 +263,12 @@ window.IA = {
       return;
     }
     e.cambia -= s;
-    if (e.cambia <= 0 || Math.hypot(e.nx - e.x, e.ny - e.y) < 40) {      // otro punto del mapa, lejos de donde está y de la nave
-      e.cambia = Phaser.Math.FloatBetween(0.5, 1.1); let k = 0;
+    const descansa = e.cambia < c.frena;      // cada tanto frena a tomar aire: ahí no esquiva
+    if (e.cambia <= 0) {      // otro punto del mapa, lejos de donde está y de la nave
+      e.cambia = Phaser.Math.FloatBetween(...c.corre) + c.frena; let k = 0;
       do { e.nx = Phaser.Math.Between(m, j.W - m); e.ny = Phaser.Math.Between(130, Math.round(j.H * 0.86)); } while (++k < 25 && (Math.hypot(e.nx - e.x, e.ny - e.y) < 220 || Math.hypot(e.nx - n.x, e.ny - n.y) < 230));
     }
-    if (e.susto <= 0) for (const b of j.balas) {
+    if (e.susto <= 0 && !descansa) for (const b of j.balas) {
       const dx = e.x - b.x, dy = e.y - b.y, a = b.vuelve ? b.rumbo : b.rotation, x = Math.cos(a), y = Math.sin(a), va = dx * x + dy * y, lado = dy * x - dx * y;
       if (va < 0 || va > 190 || Math.abs(lado) > e.radio + 16) continue;
       let k = lado < 0 ? -1 : 1; const px = e.x - y * k * 110; if (px < m || px > j.W - m) k = -k;      // hacia el lado más corto, salvo que dé contra el borde
@@ -277,7 +278,7 @@ window.IA = {
     if (e.frenado <= 0) {
       let dx = e.nx - e.x, dy = e.ny - e.y; const d = Math.hypot(dx, dy) || 1, q = Math.hypot(e.x - n.x, e.y - n.y), f = Math.min(1, 7 * s); dx /= d; dy /= d;
       if (q < 200) { const u = (200 - q) / 90; dx += (e.x - n.x) / (q || 1) * u; dy += (e.y - n.y) / (q || 1) * u; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; }      // si la nave se le acerca, se abre
-      e.vx += (dx * c.velocidad - e.vx) * f; e.vy += (dy * c.velocidad - e.vy) * f;
+      const v = c.velocidad * (descansa ? 0.12 : Math.min(1, d / 60)); e.vx += (dx * v - e.vx) * f; e.vy += (dy * v - e.vy) * f;
     }
     e.x = Phaser.Math.Clamp(e.x + e.vx * s, m, j.W - m); e.y = Phaser.Math.Clamp(e.y + e.vy * s, 110, j.H - 60);
     e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, Math.atan2(e.vy, e.vx), 11 * s);

@@ -18,11 +18,12 @@ class Coleccion extends Phaser.Scene {
       UI.boton(this, 184 + i * 352, 150, 340, 88, t, () => { this.solapa = s; this.elegido = 0; this.pagina = 0; this.dibujar(); }, { principal: this.solapa === s, tam: 32 }));
 
     // Ordenados por rareza, de a páginas
-    const lista = items ? [...CFG.items].sort((a, b) => a.rareza - b.rareza) : tipos, cols = items ? 6 : 4, lado = items ? 108 : 156, paso = items ? 116 : 176;
-    const y0 = 208, cabe = H - altoFicha - 24 - y0, filas = (n => Math.max(1, Math.floor((cabe - (Math.ceil(lista.length / cols) * n > cabe ? 100 : 0)) / n)))(paso), por = filas * cols;
-    this.paginas = Math.ceil(lista.length / por); this.pagina = Math.min(this.pagina, this.paginas - 1); this.finGrilla = y0 + filas * paso;
+    const lista = items ? [...CFG.items].sort((a, b) => a.rareza - b.rareza) : tipos, cols = items ? 6 : 4, y0 = 208, cabe = H - altoFicha - 24 - y0;
+    // Los items van siempre en 5 filas de 6: con 90, todas las páginas quedan llenas
+    const paso = items ? 116 : 176, pasoY = items ? Phaser.Math.Clamp(Math.floor((cabe - 100) / 5), 100, 126) : paso, lado = items ? Math.min(108, pasoY - 8) : 156, filas = items ? 5 : (n => Math.max(1, Math.floor((cabe - (Math.ceil(lista.length / cols) * n > cabe ? 100 : 0)) / n)))(paso), por = filas * cols;
+    this.paginas = Math.ceil(lista.length / por); this.pagina = Math.min(this.pagina, this.paginas - 1); this.finGrilla = y0 + filas * pasoY;
     lista.slice(this.pagina * por, (this.pagina + 1) * por).forEach((o, k) => {
-      const i = this.pagina * por + k, x = W / 2 + (k % cols - (cols - 1) / 2) * paso, y = y0 + lado / 2 + 4 + Math.floor(k / cols) * paso, tocar = () => { this.elegido = i; this.dibujar(); };
+      const i = this.pagina * por + k, x = W / 2 + (k % cols - (cols - 1) / 2) * paso, y = y0 + lado / 2 + 4 + Math.floor(k / cols) * pasoY, tocar = () => { this.elegido = i; this.dibujar(); };
       if (!items) UI.icono(this, x, y, lado, 't_' + o, 0, tocar);
       else if (Progreso.itemAbierto(o)) UI.icono(this, x, y, lado, 'i_' + o.id, o.rareza - 1, tocar);
       else { UI.caja(this, x, y, lado, lado, { color: CFG.color.panelOscuro, alfa: 0.85, borde: 0x3a4a78, accion: tocar, sombra: false }); UI.candado(this, x, y - 7, 1.4, false, 0.65); }

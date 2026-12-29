@@ -422,7 +422,9 @@ class Juego extends Phaser.Scene {
       this.recargas[i] -= s * mc;
       const blanco = c.giro || c.apunta ? this.masCercano(x, y) : null;
       let a = (l.angulo - 90) * Math.PI / 180;
-      if (c.apunta && blanco) { a = Math.atan2(blanco.y - y, blanco.x - x); this.armas[i].rotation = a; }
+      if (c.apunta && blanco) {
+        const t = blanco.grupo === 'banqueros' ? Math.hypot(blanco.x - x, blanco.y - y) / c.bala : 0;      // al banquero le tira a donde va a estar
+        a = Math.atan2(blanco.y + blanco.vy * t - y, blanco.x + blanco.vx * t - x); this.armas[i].rotation = a; }
       if (this.recargas[i] > 0 || ((c.giro || c.apunta) && !blanco)) return;
       if (c.invoca) { if (this.lanzarAliado(t, i)) { Sonido.tocar('d_lanzar'); this.recargas[i] = p.cadaDe(t); } else this.recargas[i] = 0.25; return; }
       this.recargas[i] = p.cadaDe(t);
@@ -462,7 +464,7 @@ class Juego extends Phaser.Scene {
 
   masCercano(x, y, cualquiera) {
     let m = null, d = 1e9;
-    for (const e of this.enemigos) { if (e.muerto || e.intangible || (!cualquiera && !e.dentro)) continue; const q = Math.hypot(e.x - x, e.y - y); if (q < d) { d = q; m = e; } }
+    for (const e of this.enemigos) { if (e.muerto || e.intangible || (!cualquiera && !e.dentro)) continue; const q = Math.hypot(e.x - x, e.y - y) * (e.grupo === 'banqueros' ? 0.5 : 1); if (q < d) { d = q; m = e; } }      // el banquero se va: tiene prioridad
     return m;
   }
 
@@ -521,7 +523,7 @@ class Juego extends Phaser.Scene {
   crearEnemigo(tipo, x, y, grupo = 'enemigos', escala = 1) {
     const c = CFG[grupo][tipo], e = this.sacar(c.dibujo || tipo, x, y, 7), o = this.ola, mini = grupo === 'jefes' && escala < 1, crece = ([a, b]) => Phaser.Math.Linear(a, b, Phaser.Math.Clamp((this.p.oleada - 3) / 12, 0, 1));
     e.tipo = tipo; e.cfg = c; e.grande = grupo !== 'enemigos'; e.grupo = grupo; e.escala = escala; Arte.escalar(e, escala * (c.zoom || 1)); e.fuerte = e.grande && grupo !== 'banqueros';      // fuerte = pelea en serie: se blinda o entra en modo ataque
-    e.hp = e.hpMax = Math.round(c.hp * o.hp * (mini ? crece(CFG.oleadas.miniJefe.hp) : grupo === 'jefes' ? CFG.oleadas.jefeFinal.hp : e.grande ? crece(grupo === 'emboscadores' ? CFG.oleadas.emboscada.hp : CFG.oleadas.hpCapitan) : 1));
+    e.hp = e.hpMax = Math.round(c.hp * o.hp * (mini ? crece(CFG.oleadas.miniJefe.hp) : grupo === 'jefes' ? CFG.oleadas.jefeFinal.hp : grupo === 'banqueros' ? 0.55 : e.grande ? crece(grupo === 'emboscadores' ? CFG.oleadas.emboscada.hp : CFG.oleadas.hpCapitan) : 1));
     e.aguanta = e.grande ? e.hpMax / CFG.aguante[mini ? 'mini' : grupo === 'jefes' ? 'final' : { emboscadores: 'emboscada', banqueros: 'banquero', sombras: 'sombra' }[grupo] || 'capitan'] : 0; e.cupo = e.aguanta * 1.5; e.dano = c.dano * o.dano; e.radio = c.radio * escala;
     e.estado = 'mover'; e.reloj = 1; e.destello = 0; e.dentro = false; e.choque = 0; e.muerto = false; e.intangible = false; e.transparente = 1; e.furioso = false; e.desviado = false; e.soltado = 0; e.rx = e.ry = 0;
     e.hielo = 0; e.fuego = 0; e.corte = 0; e.suma = 0; e.sumaHasta = 0; e.llegando = false; e.lado = Math.random() < 0.5 ? -1 : 1; e.sube = false; e.pasos = 0; e.turno = Phaser.Math.Between(0, 3); e.libre = false; e.quietoAhora = false; e.salta = 0; e.nx = 0; e.vaiven = 0; e.yaSalto = -1; e.desde = -1; e.blindo = false; e.blindado = 0; e.ataque = false; e.oscura = false; e.partes = null; e.con = null; e.vx = e.vy = 0; e.cambia = 0;
