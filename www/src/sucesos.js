@@ -47,11 +47,11 @@ window.Sucesos = {
   },
   sobrecarga() { this.reloj.sobrecarga = CFG.sucesos.sobrecarga.dura; this.cartel('¡Sobrecarga!', '#ffe04a', T('Tus torretas disparan el doble por {0} s', CFG.sucesos.sobrecarga.dura)); Sonido.tocar('nivel', 1.3); this.onda(this.nave.x, this.nave.y, 220, 0xffe04a, 0.5); },
 
-  // Un carguero aliado cruza la pantalla con enemigos detrás. Si llega, deja una caja.
+  // Un carguero aliado cruza la pantalla con enemigos detrás. Le pega todo lo que hay en el camino: balas, rayos, charcos, minas, meteoritos y choques. Si llega, deja una caja.
   carguero() {
     const q = CFG.sucesos.carguero, o = this.ola, lado = Math.random() < 0.5 ? 1 : -1, y = this.H * Phaser.Math.FloatBetween(0.36, 0.5), x = lado > 0 ? -80 : this.W + 80;
-    const c = this.carga = this.sacar('carguero', x, y, 6); Arte.escalar(c, 0.72);
-    Object.assign(c, { lado, y0: y, radio: 40, hp: Math.round(q.hp * o.dano), v: (this.W + 160) / q.dura, destello: 0, edad: 0, rotation: lado * Math.PI / 2 }); c.hpMax = c.hp;
+    const c = this.carga = this.sacar('carguero', x, y, 6); Arte.escalar(c, 0.62);
+    Object.assign(c, { lado, y0: y, radio: 40, hp: Math.round(q.hp * o.dano), v: (this.W + 160) / q.dura, zona: 0, humo: 0, choques: new Map(), destello: 0, edad: 0, rotation: lado * Math.PI / 2 }); c.hpMax = c.hp;
     const n = Math.min(9, q.enemigos + Math.floor(this.p.oleada / 5));
     for (let i = 0; i < n; i++) { const e = this.crearEnemigo('perseguidor', x - lado * (70 + (i % 3) * 45), y + (i - (n - 1) / 2) * 46); e.presa = c; }
     this.cartel('¡Nave en apuros!', '#7fd0ff', 'Protegé al carguero hasta que cruce'); Sonido.tocar('aviso', 0.8);
@@ -59,15 +59,24 @@ window.Sucesos = {
   moverCarga(s) {
     const c = this.carga; if (!c) return;
     c.edad += s; c.destello -= s; c.x += c.lado * c.v * s; c.y = c.y0 + Math.sin(c.edad * 1.4) * 14;
-    if (c.destello > 0) c.setTint(0xff9a9a); else c.clearTint();
-    this.estela(c.x - c.lado * 64, c.y, 0x6fd0ff, 1.1);
-    const g = this.barras, u = Math.max(0, c.hp / c.hpMax); g.fillStyle(0x05070f, 0.85).fillRect(c.x - 52, c.y - 62, 104, 12).fillStyle(u > 0.35 ? 0x5fd0ff : 0xff6a5a).fillRect(c.x - 50, c.y - 60, 100 * u, 8);
+    if (c.destello > 0) c.setTint(0xffc4bc); else c.clearTint();
+    for (const k of [-34, 0, 34]) this.estela(c.x - c.lado * 70, c.y + k, 0x6fd0ff, 0.8);
+    c.zona -= s;
+    for (const e of this.enemigos) if (!e.muerto && !e.intangible && !e.presa && this.tocaCarga(e.x, e.y, e.radio * 0.8) && !(c.choques.get(e) > c.edad)) { c.choques.set(e, c.edad + 0.6); this.golpearCarga(e.dano, e.x, e.y); }      // los que se lo llevan por delante
+    const g = this.barras, u = Math.max(0, c.hp / c.hpMax);
+    if (u < 0.55 && (c.humo -= s) <= 0) { c.humo = 0.05 + u * 0.25; const x = c.x + Phaser.Math.Between(-45, 45), y = c.y + Phaser.Math.Between(-20, 20); this.estela(x, y, u < 0.3 ? 0xff7a2a : 0x8a8f9c, 1.6); if (u < 0.3) this.chispas(x, y, 3, 0xffb04a); }      // echa humo, y después fuego
+    g.fillStyle(0x05070f, 0.85).fillRect(c.x - 52, c.y - 66, 104, 12).fillStyle(u > 0.35 ? 0x5fd0ff : 0xff6a5a).fillRect(c.x - 50, c.y - 64, 100 * u, 8);
     const llego = c.lado > 0 ? c.x > this.W + 30 : c.x < -30;
     if (c.hp > 0 && !llego) return;
     if (llego) { this.soltarCaja(c.lado > 0 ? this.W - 80 : 80, c.y0); this.cartel('¡El carguero se salvó!', '#8df07a', 'Dejó una caja para vos'); Sonido.tocar('nivel'); }
     else { this.explosion(c.x, c.y, 110); this.onda(c.x, c.y, 240, 0xffb070, 0.5); this.temblar(0.008, 260); this.cartel('El carguero cayó', '#ffb48a'); Sonido.tocar('explosion'); }
     for (const e of this.enemigos) if (e.presa === c) this.soltarPresa(e);
     this.guardarImagen(c); this.carga = null;
+  },
+  // Su cuerpo es un rectángulo acostado. r = tamaño de lo que lo toca.
+  tocaCarga(x, y, r) { const c = this.carga; return !!c && c.hp > 0 && Math.abs(x - c.x) < 62 + r && Math.abs(y - c.y) < 34 + r; },
+  golpearCarga(dano, x, y) {
+    const c = this.carga; c.hp -= Math.max(1, dano); c.destello = 0.05; this.chispas(x, y, 5, 0xffb06a); Sonido.tocar('impacto', 0.7);
   },
   soltarPresa(e) { e.presa = null; e.bando = 0; e.reloj = 1; },
 
@@ -90,6 +99,7 @@ window.Sucesos = {
       m.y += m.v * s; m.rotation += m.gira * s; this.estela(m.x, m.y - m.r, 0xff8a3a, m.r / 16);
       if (m.y < n.y) g.fillStyle(rojo, 0.09).fillRect(m.x - m.r, m.y, m.r * 2, this.H - m.y);
       for (const e of this.enemigos) if (!e.muerto && !e.intangible && !m.tocados.includes(e) && Math.hypot(e.x - m.x, e.y - m.y) < e.radio + m.r) { m.tocados.push(e); this.danar(e, (e.grande ? q.danoJefe : q.dano) * this.ola.hp, { seco: true }); this.chispas(e.x, e.y, 6, 0xffb06a); }
+      if (this.carga && !m.tocados.includes(this.carga) && this.tocaCarga(m.x, m.y, m.r * 0.8)) { m.tocados.push(this.carga); this.golpearCarga(3 * this.ola.dano, m.x, m.y); this.explosion(m.x, m.y, m.r); }
       for (const a of this.aliados) if (!m.tocados.includes(a) && Math.hypot(a.x - m.x, a.y - m.y) < 16 + m.r) { m.tocados.push(a); this.herirAliado(a, 2 * this.ola.dano); }
       if (Math.hypot(n.x - m.x, n.y - m.y) < m.r * 0.85 + this.p.radio && this.recibirDano(q.golpe * this.ola.dano)) { fin = true; this.explosion(m.x, m.y, m.r * 1.6, 0xffa060); Sonido.tocar('explosion'); }
       if (this.estado === 'fin') return;
@@ -179,8 +189,8 @@ window.Sucesos = {
   },
   // Un enemigo le pega a su presa: el carguero o uno del otro bando
   golpearPresa(e) {
-    const o = e.presa; o.destello = 0.09; this.chispazos.push({ x: e.x, y: e.y, x2: o.x, y2: o.y, vida: 0.12, color: e.bando === 1 ? 0x7fb4ff : 0xffa85a }); this.chispas(o.x, o.y, 3, 0xffc080);
-    if (o === this.carga) { o.hp -= e.dano; return; }
+    const o = e.presa; if (o !== this.carga) o.destello = 0.09; this.chispazos.push({ x: e.x, y: e.y, x2: o.x, y2: o.y, vida: 0.12, color: e.bando === 1 ? 0x7fb4ff : 0xffa85a }); this.chispas(o.x, o.y, 3, 0xffc080);
+    if (o === this.carga) { this.golpearCarga(e.dano, o.x, o.y); return; }
     o.hp -= o.hpMax * CFG.sucesos.tregua.golpe;
     if (o.hp <= 0) { o.muerto = true; this.explosion(o.x, o.y, o.radio * 1.35); this.soltarPiezas(o.x, o.y, 1); Sonido.tocar('romper'); }
   }

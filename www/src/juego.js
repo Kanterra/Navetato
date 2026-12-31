@@ -726,6 +726,7 @@ class Juego extends Phaser.Scene {
     this.explosion(e.x, e.y, 80); this.onda(e.x, e.y, 95, 0xff5a7a); Sonido.tocar('explosion');
     if (Math.hypot(e.x - this.nave.x, e.y - this.nave.y) < 95 + this.p.radio) this.recibirDano(e.dano);
     for (const a of this.aliados) if (Math.hypot(e.x - a.x, e.y - a.y) < 107) this.herirAliado(a, e.dano);
+    if (this.tocaCarga(e.x, e.y, 70)) this.golpearCarga(2 * e.dano, e.x, e.y);
     for (let k = 0; k < c.balas; k++) this.balaEnemiga(e.x, e.y, k * Math.PI * 2 / c.balas, c.bala, e.dano / 2);
   }
 
@@ -785,6 +786,7 @@ class Juego extends Phaser.Scene {
       if (toca && b.de && this.dolio && !b.de.muerto) b.de.hp = Math.min(b.de.hpMax, b.de.hp + b.de.hpMax * b.de.con.robo);
       if (this.balasEnemigas[i] !== b) continue;     // la cápsula de escape borra todas las balas
       if (!toca) for (const a of this.aliados) if (Math.abs(a.x - b.x) < 20 && Math.abs(a.y - b.y) < 20) { this.herirAliado(a, b.dano); this.chispas(b.x, b.y, 3, 0xff6a90); toca = true; break; }
+      if (!toca && this.tocaCarga(b.x, b.y, 6)) { this.golpearCarga(b.dano, b.x, b.y); toca = true; }
       if (toca || fuera(b)) this.guardar(this.balasEnemigas, i);
     }
   }
@@ -814,6 +816,7 @@ class Juego extends Phaser.Scene {
       const k = Math.min(1, z.queda / 0.4), R = z.r * k;
       g.fillStyle(rojo, 0.3).fillCircle(z.x, z.y, R).fillStyle(0xff7a2a, 0.35).fillCircle(z.x, z.y, R * (0.72 + Math.sin(z.giro * 5) * 0.05)).fillStyle(0xffd07a, 0.4).fillCircle(z.x, z.y, R * (0.4 + Math.sin(z.giro * 7) * 0.05)).lineStyle(3, rojo, 0.95).strokeCircle(z.x, z.y, R);
       for (let q = 0; q < 5; q++) { const a = z.giro * 0.9 + q * 1.2566, d = R * (0.35 + 0.4 * ((z.giro * 0.6 + q * 0.37) % 1)); g.fillStyle(0xfff0c0, 0.7).fillCircle(z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, 4 * k); }
+      if (this.carga && this.carga.zona <= 0 && this.tocaCarga(z.x, z.y, R * 0.8)) { this.carga.zona = 0.5; this.golpearCarga(z.dano, z.x, z.y); }
       if (Math.hypot(n.x - z.x, n.y - z.y) < R + this.p.radio * 0.4) this.recibirDano(z.dano);
       if (this.estado === 'fin') return;
       if (z.queda <= 0) this.zonas.splice(i, 1);
@@ -837,6 +840,7 @@ class Juego extends Phaser.Scene {
         for (const [f, c, a] of [[1.35, rojo, 0.25], [1, rojo, 0.85], [0.62, 0xff9ab8, 0.95], [0.32, 0xffffff, 1]]) { g.fillStyle(c, a); franja(-an / 2 * f * k, an * f * k); }
         if (Math.random() < 0.5) this.chispas(de ? Math.random() * W : c0 + Phaser.Math.Between(-30, 30), de ? c0 + Phaser.Math.Between(-30, 30) : Math.random() * H, 2, 0xff7a9a);
         for (const a of this.aliados) if (dista(a) < an / 2 + 6 && !r.quemados.includes(a)) { r.quemados.push(a); this.herirAliado(a, r.dano); }   // cada rayo quema una vez a cada dron
+        const cg = this.carga; if (cg && !r.quemados.includes(cg) && dista(cg) < an / 2 + (de ? 30 : 56)) { r.quemados.push(cg); this.golpearCarga(2 * r.dano, de ? cg.x : c0, de ? c0 : cg.y); }
         if (dista(this.nave) < an / 2 + this.p.radio * 0.5) this.recibirDano(r.dano);
         if (this.estado === 'fin') return;
         if (r.queda <= 0) this.rayosActivos.splice(i, 1);
@@ -852,6 +856,7 @@ class Juego extends Phaser.Scene {
       m.vida -= s; m.y += 55 * s; m.rotation += s; m.alpha = m.vida < 1 ? Math.max(0, m.vida) : 1;
       let toca = Math.hypot(m.x - this.nave.x, m.y - this.nave.y) < 15 + this.p.radio && this.recibirDano(m.dano);
       if (!toca) for (const a of this.aliados) if (Math.hypot(m.x - a.x, m.y - a.y) < 27) { this.herirAliado(a, m.dano); toca = true; break; }
+      if (!toca && this.tocaCarga(m.x, m.y, 12)) { this.golpearCarga(m.dano, m.x, m.y); toca = true; }
       if (toca) { this.explosion(m.x, m.y, 50); Sonido.tocar('explosion', 1.3, 0.6); }
       if (this.estado === 'fin') return;
       if (toca || m.vida <= 0 || m.y > this.H + 30) this.guardar(this.minasEnemigas, i);

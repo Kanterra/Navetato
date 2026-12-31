@@ -41,7 +41,7 @@ window.CFG = {
     sombra:   { azar: 0.01, suerte: 0, tope: 0.01, entre: [10, 26] },                          // tu última nave que pasó la oleada 20
     // desde = primera oleada en la que puede salir; enFinal: false = no sale contra el jefe final. dura = segundos. Se programan en sucesos.js
     refuerzos:  { azar: 0.05, suerte: 0, tope: 0.05, entre: [8, 34], desde: 1, dura: 20, cuantos: 3, hp: 10, dano: 2.6, dispara: 0.42, bala: 900 },                // dano: por disparo, crece con el HP enemigo
-    carguero:   { azar: 0.04, suerte: 0, tope: 0.04, entre: [8, 32], desde: 1, enFinal: false, dura: 14, hp: 44, enemigos: 5 },                                   // hp: cuántos golpes aguanta
+    carguero:   { azar: 0.04, suerte: 0, tope: 0.04, entre: [8, 32], desde: 1, enFinal: false, dura: 14, hp: 50, enemigos: 5 },                                   // hp: cuántos golpes aguanta, de los que lo persiguen y de lo que haya en el camino
     sobrecarga: { azar: 0.03, suerte: 0, tope: 0.03, entre: [8, 40], desde: 1, dura: 10, cadencia: 2 },
     meteoritos: { azar: 0.05, suerte: 0, tope: 0.05, entre: [8, 38], desde: 2, dura: 10, cada: 0.5, aviso: 0.9, velocidad: 470, radio: [24, 44], dano: 42, danoJefe: 16, golpe: 1.5 },
     apagon:     { azar: 0.03, suerte: 0, tope: 0.03, entre: [8, 34], desde: 3, enFinal: false, dura: 12 },
