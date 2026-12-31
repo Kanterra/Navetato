@@ -8,7 +8,7 @@ class Partida {
     this.nivel = 1; this.exp = 0; this.porElegir = 0;
     this.cofres = [];       // rareza mínima de cada item que soltó un jefe
     this.items = []; this.efectos = {};      // efectos: nombre → cuántos items lo dan
-    this.trofeos = 0; this.vencidos = 0; this.capsulaUsada = false;     // vencidos: capitanes y jefes
+    this.buscado = 0; this.trofeos = 0; this.vencidos = 0; this.capsulaUsada = false;     // vencidos: capitanes y jefes
     this.dado = 0; this.tirada = 0;                        // Tahúr: cuánto cambió el daño y en qué oleada se tiró
     this.revivida = false; this.anuncioTienda = false;     // anuncios: revivir una vez por partida, comprar una vez por tienda
     this.lugares = Partida.lugaresDe(this.clase);
@@ -313,5 +313,5 @@ class Partida {
   }
 }
 Partida.DATOS = ['hp', 'defensa', 'dano', 'cadencia', 'tamano', 'critico', 'regen', 'robo', 'esquiva', 'suerte', 'iman', 'cosecha', 'exp', 'perfora', 'danoJefe', 'descuento', 'choque', 'invDano', 'invHp', 'invMax', 'danoFijo', 'invDanoFijo', 'invHpFijo', 'invCadencia', 'velocidad'];
-Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'vencidos', 'dado', 'tirada', 'capsulaUsada', 'revivida', 'anuncioTienda', 'sinGolpes',
+Partida.GUARDA = ['dificultad', 'infinito', 'oleada', 'bolsas', 'piezas', 'juntadas', 'bajas', 'tiempo', 'maxInvocadas', 'nivel', 'exp', 'porElegir', 'cofres', 'items', 'efectos', 'trofeos', 'vencidos', 'buscado', 'dado', 'tirada', 'capsulaUsada', 'revivida', 'anuncioTienda', 'sinGolpes',
   'mejoras', 'torretas', 'ofertas', 'hp', 'curando', 'renovadas', 'gratis', 'costoNivel'];

@@ -6,8 +6,9 @@ window.Oleadas = {
     const cada = Phaser.Math.Linear(o.cada.primera, o.cada.ultima, x / (o.campana - 1)) * d.cada * 0.985 ** extra;
     const tipos = Object.keys(CFG.enemigos).filter(k => { const e = CFG.enemigos[k]; return n >= e.desde && (e.dif || 0) <= p.dificultad; });
     const esJefe = n % o.campana === 0;
+    const q = CFG.sucesos, otros = Object.keys(q).filter(k => q[k].desde && n >= q[k].desde && !(esJefe && q[k].enFinal === false)).map(k => ({ k, t: k === 'recompensa' && p.buscado ? 8 : this.sucede(p, k) })).filter(o => o.t);      // si el buscado escapó, vuelve seguro
     return {
-      n, hp, dano, cada: [cada, cada * 0.7], tipos, dura: o.dura, final: esJefe,
+      otros, n, hp, dano, cada: [cada, cada * 0.7], tipos, dura: o.dura, final: esJefe,
       jefe: esJefe ? this.sacar(p, 'jefes') : null,
       mini: !esJefe && n % o.miniJefeCada === 0 ? this.sacar(p, 'jefes') : null,
       capitan: !esJefe && n % o.capitanCada === 0 ? this.sacar(p, 'capitanes') : null,

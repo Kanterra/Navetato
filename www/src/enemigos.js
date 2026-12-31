@@ -1,7 +1,7 @@
 // Comportamiento de cada enemigo. e = enemigo, j = escena del juego, s = segundos del cuadro.
 // e.cfg = sus valores en config.js, e.dano = su daño ya con la oleada, e.radio = su tamaño, e.y0 = altura a la que se queda.
 // e.desviado = ya chocó con la nave: deja de buscarla y sigue de largo.
-const ABAJO = Math.PI / 2, HACIA = (e, j, dy = 0) => Math.atan2(j.nave.y - e.y - dy, j.nave.x - e.x);
+const ABAJO = Math.PI / 2, HACIA = (e, j, dy = 0) => { const o = e.grande || e.turno > 1 ? j.nave : j.aliados.find(a => a.refuerzo) || j.nave; return Math.atan2(o.y - e.y - dy, o.x - e.x); };      // con refuerzos, la mitad les tira a ellos
 window.IA = {
   // Baja (o sube, si está volviendo) y corrige de a poco hacia la nave.
   perseguidor(e, j, s) {
@@ -37,6 +37,23 @@ window.IA = {
   },
   artillero(e, j, s) { IA.tirador(e, j, s); },
   francotirador(e, j, s) { IA.tirador(e, j, s); },
+
+  // Va contra su presa (el carguero o uno del otro bando), se queda cerca y le pega.
+  cazar(e, j, s) {
+    const o = e.presa, dx = o.x - e.x, dy = o.y - e.y, d = Math.hypot(dx, dy) || 1, lejos = e.radio + (o.radio || 24) + 40, a = Math.atan2(dy, dx), v = e.cfg.velocidad * 1.15 * Phaser.Math.Clamp((d - lejos) / 40, -0.6, 1);
+    e.x += Math.cos(a) * v * s - Math.sin(a) * e.lado * 40 * s; e.y += Math.sin(a) * v * s + Math.cos(a) * e.lado * 40 * s;
+    e.rotation = Phaser.Math.Angle.RotateTo(e.rotation, a, 6 * s); e.reloj -= s;
+    if (d < lejos + 50 && e.reloj <= 0) { e.reloj = 0.9; j.golpearPresa(e); }
+  },
+  // El buscado: dispara como un tirador, con el contador a la vista. Al terminarse, escapa.
+  buscado(e, j, s) {
+    const g = j.avisos, R = e.radio + 16, u = Math.max(0, e.marca / CFG.sucesos.recompensa.dura);
+    e.marca -= s;
+    if (e.marca <= 0) { e.estado = 'mover'; e.rotation = -ABAJO; e.y -= 700 * s; j.estela(e.x, e.y + e.radio, 0xffd84a, 1.2); if (e.y < -80) j.escaparMarca(e); return; }
+    IA.tirador(e, j, s);
+    g.lineStyle(7, 0x05070f, 0.6).strokeCircle(e.x, e.y, R).lineStyle(5, u < 0.35 ? 0xff5a4a : 0xffd84a, 0.95).beginPath().arc(e.x, e.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * u).strokePath();
+    for (let k = 0; k < 4; k++) { const a = k * ABAJO, c = Math.cos(a), q = Math.sin(a); g.lineStyle(4, 0xffd84a, 0.95).lineBetween(e.x + c * (R - 6), e.y + q * (R - 6), e.x + c * (R + 12), e.y + q * (R + 12)); }
+  },
 
   // Va de lado a lado dejando minas que caen despacio.
   minero(e, j, s) {

@@ -14,11 +14,11 @@ window.Invocaciones = {
     const p = this.p, c = CFG.torretas[t.tipo], l = p.lugares[i];
     if (this.aliados.filter(a => a.torreta === i).length >= p.maximoDe(t)) return false;
     const a = this.sacar(c.invoca === 'choque' ? 'dronChoque' : 'dronTiro', this.nave.x + l.x, this.nave.y + l.y, 6);
-    a.torreta = i; a.tipo = c.invoca; a.nivel = t.nivel; a.hp = a.hpMax = p.hpDe(t); a.dano = p.danoDe(t); a.cfg = c;
+    a.torreta = i; a.refuerzo = false; a.tipo = c.invoca; a.nivel = t.nivel; a.hp = a.hpMax = p.hpDe(t); a.dano = p.danoDe(t); a.cfg = c;
     a.vx = l.x * 6; a.vy = -160; a.reloj = 0.3 + Math.random() * 0.4; a.choque = 0; a.fase = Math.random() * 6.28; a.rotation = -Math.PI / 2;
     Arte.escalar(a, 0.85 + 0.1 * t.nivel);
     this.aliados.push(a);
-    p.maxInvocadas = Math.max(p.maxInvocadas, this.aliados.length);
+    p.maxInvocadas = Math.max(p.maxInvocadas, this.aliados.filter(o => !o.refuerzo).length);
     this.brillo('brillo', a.x, a.y, { de: 0.3, a: 0.7, dura: 0.2, color: 0x9fe8ff });
     this.revisarLogros();
     return true;
@@ -27,7 +27,8 @@ window.Invocaciones = {
   moverAliados(s) {
     const L = this.aliados, n = this.nave, ritmo = this.p.ritmoInvocadas;
     for (let k = L.length - 1; k >= 0; k--) {
-      const a = L[k]; a.fase += s; a.choque -= s; a.destello -= s;
+      const a = L[k]; if (a.refuerzo) { this.moverRefuerzo(a, k, s); continue; }
+      a.fase += s; a.choque -= s; a.destello -= s;
       const blanco = this.estado === 'pelea' ? this.masCercano(a.x, a.y, true) : null;
       let tx, ty, v;
       if (a.tipo === 'choque' && blanco) { tx = blanco.x; ty = blanco.y; v = 430 * Math.min(1.6, 0.6 + 0.4 * ritmo); }

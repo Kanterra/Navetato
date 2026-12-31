@@ -14,6 +14,7 @@ class Juego extends Phaser.Scene {
     this.p = g ? Partida.importar(g) : new Partida(this.eleccion.clase, this.eleccion.dificultad, this.eleccion.infinito);
     this.novedades = []; this.vencido = null; this.zona = null; this.lentos = 0;
     this.libres = {};   // imágenes que se reutilizan, para no trabar celulares modestos
+    this.noche = null; this.oscuro = 0; this.meteoros = []; this.carga = null; this.reloj = {};
     for (const l of ['balas', 'balasEnemigas', 'enemigos', 'piezas', 'rayosActivos', 'numeros', 'minas', 'minasEnemigas', 'cofres', 'chispazos', 'regresos', 'aliados', 'pendientes', 'agujeros', 'llegadas', 'zonas', 'rastro']) this[l] = [];
 
     this.crearFondo();
@@ -51,7 +52,7 @@ class Juego extends Phaser.Scene {
     this.estado = 'pelea';           // pelea → cierre → tienda → pelea … ; botin y fin al vencer al jefe
     this.queda = o.dura; this.pasado = 0; this.extra = 0; this.proximo = o.final ? 4.5 : 0.8;
     this.recargas = p.lugares.map((_, i) => 0.2 + i * 0.1); this.escudos = p.lugares.map(() => 0);
-    this.dedo = null; this.quieta = 0; this.golpeado = false; this.cristal = p.regla === 'cristal'; this.lento = 0; this.relojRayos = 2; this.lluvia = 0; this.oculta = 0; this.ira = 0; this.relojPropio = 5; this.helada = 0; this.rastro.length = 0; this.ubicarNave();
+    this.dedo = null; this.quieta = 0; this.golpeado = false; this.cristal = p.regla === 'cristal'; this.lento = 0; this.relojRayos = 2; this.lluvia = 0; this.oculta = 0; this.ira = 0; this.limpiarSucesos(); this.relojPropio = 5; this.helada = 0; this.rastro.length = 0; this.ubicarNave();
     p.hp = p.hpMax; p.curando = 0; this.refrescar();     // cada oleada empieza con todo el HP, la nave y sus drones
     this.vestirNave(); this.repararAliados(); this.cambiarZona(o.n);
     this.tOleada.setText(T('Oleada {0}', o.n) + (p.infinito ? ' ∞' : ''));
@@ -160,6 +161,7 @@ class Juego extends Phaser.Scene {
   }
   // Con quedanAtaques, lo que ya estaba disparado sigue su camino.
   limpiarCampo(quedanAtaques) {
+    this.limpiarSucesos();
     for (const e of this.enemigos) if (!e.muerto) { this.explosion(e.x, e.y, e.radio * 1.2); e.muerto = true; }
     this.compactar();
     if (quedanAtaques) { for (const b of this.balasEnemigas) b.de = null; this.regresos.length = this.llegadas.length = 0; return; }
@@ -175,7 +177,7 @@ class Juego extends Phaser.Scene {
     const extra = Math.max(0, p.total.cosecha) + (p.regla === 'boveda' ? Math.min(p.clase.tope, Math.floor(p.piezas * p.clase.interes)) : 0) + (p.tiene('banco') ? Math.min(20, Math.floor(p.piezas * 0.1)) * p.tiene('banco') : 0);
     p.piezas += extra; p.juntadas += extra; p.recalcularPiezas();
     if (p.regla === 'ingeniera' && p.oleada % p.clase.cada === 0) p.cofres.push(0);
-    while (this.cofres.length) { p.cofres.push(1); this.guardar(this.cofres, 0); }   // la caja que quedó sin agarrar no se pierde
+    while (this.cofres.length) { p.cofres.push(this.cofres[0].nivel); this.guardar(this.cofres, 0); }   // la caja que quedó sin agarrar no se pierde
     Progreso.anotarInfinito(p); Progreso.guardar();
     p.hp = p.hpMax;
     p.abrirTienda();
@@ -313,6 +315,7 @@ class Juego extends Phaser.Scene {
     this.moverNave(s); this.moverCompania(s);
     if (this.estado === 'pelea') { this.reglas(s); this.disparar(s); this.aparecer(s); this.moverLlegadas(s); }
     this.moverEnemigos(s);
+    this.moverSucesos(s); if (this.estado === 'fin') return;
     this.moverAliados(s);
     this.moverBalas(s);
     this.moverRayos(s);
@@ -408,7 +411,7 @@ class Juego extends Phaser.Scene {
   }
   get crece() { return this.p.poder * (1 + 0.12 * (Math.min(this.p.oleada, 30) - 1)); }      // los efectos crecen con tu daño y con la oleada
   danoEfecto(k) { return CFG.efectos[k] * this.crece; }
-  get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (this.ira > 0 ? p.clase.cadencia : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? CFG.porEfecto.furia * p.tiene('furia') : 0); }
+  get multCadencia() { const p = this.p; return 1 + (p.regla === 'calentando' ? this.calor * p.clase.tope : 0) + (this.ira > 0 ? p.clase.cadencia : 0) + (p.tiene('furia') && p.hp < p.hpMax / 2 ? CFG.porEfecto.furia * p.tiene('furia') : 0) + (this.reloj.sobrecarga > 0 ? CFG.sucesos.sobrecarga.cadencia - 1 : 0); }
   get multDano() { const p = this.p; return (this.doble > 0 ? 2 : 1) * (this.ira > 0 ? 1 + p.clase.dano : 1) * (p.regla === 'furiosa' ? 1 + p.clase.tope * (1 - p.hp / p.hpMax) : p.regla === 'cometa' ? Phaser.Math.Linear(p.clase.quieta, p.clase.tope, Math.min(1, this.impetu * 1.5)) : 1) * (1 + CFG.porEfecto.impulso * p.tiene('impulso') * Math.min(1, this.impetu * 1.5)) * (p.tiene('ancla') && this.quieta > 0.25 ? 1 + CFG.porEfecto.ancla * p.tiene('ancla') : 1); }
 
   // ---------- Torretas ----------
@@ -507,6 +510,7 @@ class Juego extends Phaser.Scene {
     if (o.banquero && pasa(o.banquero)) this.llamarBanquero();
     if (o.lluvia && pasa(o.lluvia)) this.empezarLluvia();
     if (o.sombra && pasa(o.sombra)) this.llamarSombra();
+    for (const q of o.otros) if (pasa(q.t)) this[q.k === 'portal' ? 'abrirPortal' : q.k]();
     if (this.lluvia > 0) this.llover(s);
     if (this.proximo > 0 || this.enemigos.length >= c.maximoEnemigos) return;
     const grande = this.llegadas.length > 0 || this.enemigos.some(e => e.fuerte);
@@ -526,7 +530,7 @@ class Juego extends Phaser.Scene {
     e.hp = e.hpMax = Math.round(c.hp * o.hp * (mini ? crece(CFG.oleadas.miniJefe.hp) : grupo === 'jefes' ? CFG.oleadas.jefeFinal.hp : grupo === 'banqueros' ? 0.55 : e.grande ? crece(grupo === 'emboscadores' ? CFG.oleadas.emboscada.hp : CFG.oleadas.hpCapitan) : 1));
     e.aguanta = e.grande ? e.hpMax / CFG.aguante[mini ? 'mini' : grupo === 'jefes' ? 'final' : { emboscadores: 'emboscada', banqueros: 'banquero', sombras: 'sombra' }[grupo] || 'capitan'] : 0; e.cupo = e.aguanta * 1.5; e.dano = c.dano * o.dano; e.radio = c.radio * escala;
     e.estado = 'mover'; e.reloj = 1; e.destello = 0; e.dentro = false; e.choque = 0; e.muerto = false; e.intangible = false; e.transparente = 1; e.furioso = false; e.desviado = false; e.soltado = 0; e.rx = e.ry = 0;
-    e.hielo = 0; e.fuego = 0; e.corte = 0; e.suma = 0; e.sumaHasta = 0; e.llegando = false; e.lado = Math.random() < 0.5 ? -1 : 1; e.sube = false; e.pasos = 0; e.turno = Phaser.Math.Between(0, 3); e.libre = false; e.quietoAhora = false; e.salta = 0; e.nx = 0; e.vaiven = 0; e.yaSalto = -1; e.desde = -1; e.blindo = false; e.blindado = 0; e.ataque = false; e.oscura = false; e.partes = null; e.con = null; e.vx = e.vy = 0; e.cambia = 0;
+    e.hielo = 0; e.fuego = 0; e.corte = 0; e.suma = 0; e.sumaHasta = 0; e.llegando = false; e.lado = Math.random() < 0.5 ? -1 : 1; e.sube = false; e.pasos = 0; e.turno = Phaser.Math.Between(0, 3); e.libre = false; e.quietoAhora = false; e.salta = 0; e.nx = 0; e.vaiven = 0; e.yaSalto = -1; e.desde = -1; e.blindo = false; e.blindado = 0; e.ataque = false; e.oscura = false; e.presa = null; e.bando = 0; e.marca = null; e.portal = false; e.tinte = 0; e.partes = null; e.con = null; e.vx = e.vy = 0; e.cambia = 0;
     e.y0 = this.H * Phaser.Math.FloatBetween(this.enemigos.some(k => k.grande) ? 0.3 : 0.15, 0.36); e.rotation = Math.PI / 2;
     this.enemigos.push(e);
     return e;
@@ -546,7 +550,7 @@ class Juego extends Phaser.Scene {
         e.fuego -= s; e.quema = (e.quema || 0) - s; this.estela(e.x, e.y - e.radio * 0.5, 0xff7a2a, e.radio / 16);
         if (e.quema <= 0) { e.quema = 0.5; this.danar(e, e.danoFuego, { seco: true }); if (e.muerto) continue; }
       }
-      IA[e.tipo](e, this, s * (this.lento > 0 ? p.clase.freno : 1) * (e.hielo > 0 ? (e.grande ? 0.85 : 0.5) : 1));
+      (e.presa ? IA.cazar : e.marca !== null ? IA.buscado : IA[e.tipo])(e, this, s * (this.lento > 0 ? p.clase.freno : 1) * (e.hielo > 0 ? (e.grande ? 0.85 : 0.5) : 1));
       IA.empujar(e, this, s);
       if (e.muerto) continue;
       if (!e.dentro) e.dentro = e.y > 30 && e.y < this.H;
@@ -568,7 +572,7 @@ class Juego extends Phaser.Scene {
         this.barras.fillStyle(0x05070f, 0.75).fillRect(e.x - r, e.y - r - 15, r * 2, 6).fillStyle(0xff5a78).fillRect(e.x - r + 1, e.y - r - 14, (r * 2 - 2) * e.hp / e.hpMax, 4);
       }
       e.destello -= s; e.choque -= s; e.alpha = e.transparente;
-      if (e.destello > 0) { if (e.grande) e.setTint(e.llegando ? 0x8fc8ff : 0xffa0a8); else e.setTintFill(0xffffff); } else if (e.hielo > 0) e.setTint(0x8fd8ff); else if (e.oscura) e.setTint(0x4c3a7c); else if (e.ataque) e.setTint(0xff9a8a); else if (e.furioso) e.setTint(0xffc4b4); else e.clearTint();
+      if (e.destello > 0) { if (e.grande) e.setTint(e.llegando ? 0x8fc8ff : 0xffa0a8); else e.setTintFill(0xffffff); } else if (e.hielo > 0) e.setTint(0x8fd8ff); else if (e.oscura) e.setTint(0x4c3a7c); else if (e.ataque) e.setTint(0xff9a8a); else if (e.furioso) e.setTint(0xffc4b4); else if (e.tinte) e.setTint(e.tinte); else e.clearTint();
 
       // Choque: la nave recibe daño y la armadura se lo devuelve al enemigo.
       const llega = e.radio + p.radio + (p.choque ? 14 * p.tamano : 0);
@@ -578,14 +582,14 @@ class Juego extends Phaser.Scene {
         if (this.estado === 'fin') return;
         if (p.choque) this.danar(e, p.choque, {});
         if (e.muerto) continue;
-        if (e.estado !== 'embiste' && !e.grande) IA.rebotar(e, this);
+        if (e.estado !== 'embiste' && !e.grande && !e.presa && e.marca === null) IA.rebotar(e, this);
       }
-      if (e.grande) continue;
+      if (e.grande || e.presa || e.marca !== null) continue;
       if (e.sube && e.y < -60) { e.sube = false; e.estado = 'mover'; e.reloj = 1; e.dentro = false; e.desviado = false; e.y = -40; }   // ya volvió: baja de nuevo
       else if (e.cfg.noVuelve && e.y > this.H + 40) this.quitar(e);
       else if (!e.sube && e.y > this.H + 60) {   // pasó de largo: va a volver desde atrás
         const r = CFG.regreso;
-        this.regresos.push({ tipo: e.tipo, x: Phaser.Math.Clamp(e.x, 40, this.W - 40), hp: e.hp, hpMax: e.hpMax, queda: r.espera + r.aviso });
+        this.regresos.push({ tipo: e.tipo, x: Phaser.Math.Clamp(e.x, 40, this.W - 40), hp: e.hp, hpMax: e.hpMax, portal: e.portal, queda: r.espera + r.aviso });
         this.quitar(e);
       }
     }
@@ -624,7 +628,7 @@ class Juego extends Phaser.Scene {
       r.queda -= s;
       if (r.queda <= 0) {
         const e = this.crearEnemigo(r.tipo, r.x, H + 40);
-        if (r.hp) { e.hp = r.hp; e.hpMax = r.hpMax; }
+        if (r.hp) { e.hp = r.hp; e.hpMax = r.hpMax; } if (r.portal) { e.portal = true; e.tinte = 0xd6a0ff; }
         e.sube = true;
         if (e.cfg.embestida) e.estado = 'embiste';
         this.regresos.splice(i, 1);
@@ -692,6 +696,8 @@ class Juego extends Phaser.Scene {
       const m = this.sacar(Math.random() < 0.5 ? 'pieza' : 'pieza2', Phaser.Math.Clamp(x + (k % 7 - (fila - 1) / 2) * 30, 20, this.W - 20), y + Math.floor(k / 7) * 30, 2);
       m.vel = 0; m.cae = 0; m.rotation = Math.random() * 6; Arte.escalar(m, 0.9); this.piezas.push(m);
     }
+    if (e.marca !== null) this.cobrarMarca(e);
+    if (e.portal) this.revisarPortal(e);
     if (c.divide) for (let k = 0; k < c.divide; k++) this.crearEnemigo('enjambre', x + (k - 1) * 30, y).y0 = y;
     if (c.mecha) for (let k = 0; k < 6; k++) this.balaEnemiga(x, y, k * Math.PI / 3 + 0.3, c.bala * 0.7, e.dano / 2);
     if (p.regla === 'vampira' && p.bajas % p.clase.cada === 0 && p.hp < p.hpMax) { this.curar(); this.numero(this.nave.x, this.nave.y - 30, '+1', 0x8df07a); }
@@ -883,9 +889,9 @@ class Juego extends Phaser.Scene {
   }
 
   // ---------- Caja espacial con el item de un jefe ----------
-  soltarCaja(x, y) {
+  soltarCaja(x, y, nivel = 1) {      // nivel = rareza mínima de lo que trae
     const c = this.sacar('cofre', Phaser.Math.Clamp(x, 60, this.W - 60), Phaser.Math.Clamp(y, 200, this.H - 200), 3);
-    c.edad = 0; c.y0 = c.y; this.cofres.push(c); Arte.escalar(c, 0.9);
+    c.edad = 0; c.nivel = nivel; c.y0 = c.y; this.cofres.push(c); Arte.escalar(c, 0.9);
     this.cartel('¡Agarrá la caja!', '#6fe9ff');
   }
   moverCofres(s) {   // queda flotando en el lugar hasta que la nave la toca
@@ -896,9 +902,9 @@ class Juego extends Phaser.Scene {
       this.avisos.lineStyle(5, 0x6fe9ff, 0.9 * (1 - late)).strokeCircle(c.x, c.y, 40 + late * 38).fillStyle(0x6fe9ff, 0.07).fillCircle(c.x, c.y, 62);
       if (Math.hypot(this.nave.x - c.x, this.nave.y - c.y) > 54) continue;
       this.onda(c.x, c.y, 150, 0x6fe9ff, 0.45); this.chispas(c.x, c.y, 20, 0x9ff2ff);
-      this.guardar(this.cofres, i); Sonido.tocar('caja');
+      const nivel = c.nivel; this.guardar(this.cofres, i); Sonido.tocar('caja');
       if (this.estado === 'botin') { if (!this.cofres.length) this.terminar(true); return; }
-      this.p.cofres.push(1); this.cartel('¡Caja recogida!', '#6fe9ff'); this.refrescar();
+      this.p.cofres.push(nivel); this.cartel('¡Caja recogida!', '#6fe9ff'); this.refrescar();
     }
   }
   soltarBotinFinal() {   // cayó el jefe final: explotan los demás y queda la caja. Sus ataques siguen, pero ya no pueden destruir la nave
@@ -1069,6 +1075,7 @@ class Juego extends Phaser.Scene {
     if (gano && p.infinito) { p.cofres.push(2); this.estado = 'cierre'; this.queda = 1.2; this.ola.final = false; this.cartel('¡Jefe vencido!', '#8df07a'); Sonido.tocar('oleada'); return; }
     Progreso.borrarPartida();
     Sonido.musica(null); if (!this.caida) Sonido.tocar(gano ? 'victoria' : 'derrota');
+    this.limpiarSucesos(); this.oscuro = 0; if (this.noche) this.noche.setAlpha(0);
     this.estado = 'fin'; this.dedo = null; this.avisos.clear(); this.barras.clear(); this.trazos.clear();
     if (!gano && !this.caida) this.romper();
     for (const t of this.tGrandes) t.setText('');
@@ -1088,4 +1095,4 @@ class Juego extends Phaser.Scene {
   }
 }
 Object.getOwnPropertyNames(Efectos).forEach(k => Object.defineProperty(Juego.prototype, k, Object.getOwnPropertyDescriptor(Efectos, k)));
-Object.assign(Juego.prototype, Invocaciones);
+Object.assign(Juego.prototype, Invocaciones, Sucesos);
